@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="ocean" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d7ecfa"/>
+      <stop offset="50%" stop-color="#9ad0ec"/>
+      <stop offset="100%" stop-color="#4e97c2"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#ocean)"/>
+  <path d="M0 320 Q180 270 360 320 T720 315 L800 330 L800 600 L0 600 Z" fill="#63add4" opacity="0.5"/>
+  <path d="M0 400 Q200 350 400 400 T800 390 L800 600 L0 600 Z" fill="#3a86b3" opacity="0.6"/>
+  <path d="M0 485 Q220 445 440 485 T800 475 L800 600 L0 600 Z" fill="#23648e" opacity="0.78"/>
+</svg>

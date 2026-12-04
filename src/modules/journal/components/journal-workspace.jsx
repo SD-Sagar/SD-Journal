@@ -1,0 +1,206 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileJson,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExportRestoreDialog } from "@/components/shared/export-restore-dialog";
+import { DiaryCalendarPopover } from "@/modules/journal/components/diary-calendar-popover";
+import { JournalBookEditor } from "@/modules/journal/components/journal-book-editor";
+import { useJournal } from "@/modules/journal/hooks/use-journal";
+import { journalController } from "@/modules/journal/controllers/journal-controller";
+import { addDaysToDateString, formatDiaryHeading } from "@/lib/utils/date";
+
+export function JournalWorkspace({
+  initialDate,
+  initialEntry,
+  initialAttachments,
+  initialEntryDates,
+}) {
+  const {
+    todayDate,
+    midnightPromptDate,
+    dismissMidnightPrompt,
+    selectedDate,
+    initialPageMode,
+    entry,
+    attachments,
+    attachmentsBySentence,
+    entryDates,
+    previousWrittenDate,
+    nextWrittenDate,
+    isLoadingDate,
+    saveState,
+    isMutatingMedia,
+    switchDate,
+    saveEntryImmediate,
+    scheduleAutosave,
+    attachImagesToSentence,
+    replaceSentenceImage,
+    removeSentenceImage,
+    relinkSentenceGroup,
+    refreshEntryDates,
+    reloadCurrentDate,
+  } = useJournal({
+    initialDate,
+    initialEntry,
+    initialAttachments,
+    initialEntryDates,
+  });
+
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [restoreVersion, setRestoreVersion] = useState(0);
+  const isToday = selectedDate === todayDate;
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      {/* Top Bar */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            Personal Journal
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            30 lines per diary page — writing continues seamlessly onto new
+            pages while preserving your date.
+          </p>
+        </div>
+
+        <Button variant="outline" onClick={() => setBackupOpen(true)}>
+          <FileJson className="h-4 w-4" />
+          Export / Restore
+        </Button>
+      </div>
+
+      {/* Graceful 12:00 AM Midnight Rollover Banner (when actively writing across midnight) */}
+      {midnightPromptDate && (
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm dark:border-white/40 dark:bg-white/10 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-white" />
+            <div>
+              <p className="font-semibold text-foreground">
+                Midnight passed — {formatDiaryHeading(midnightPromptDate).full}{" "}
+                has started
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Your previous page is safely saved to{" "}
+                {formatDiaryHeading(selectedDate).short}. Turn to today&apos;s
+                page whenever you&apos;re ready.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={dismissMidnightPrompt}
+            >
+              Keep Writing Here
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => switchDate(midnightPromptDate, { pageMode: "first" })}
+            >
+              Turn to Today
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Date Switcher Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-xs">
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => switchDate(addDaysToDateString(selectedDate, -1))}
+            disabled={isLoadingDate}
+          >
+            <ChevronLeft className="h-4 w-4" />
+            Previous Day
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => switchDate(addDaysToDateString(selectedDate, 1))}
+            disabled={isLoadingDate}
+          >
+            Next Day
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {!isToday && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => switchDate(todayDate)}
+              disabled={isLoadingDate}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Today
+            </Button>
+          )}
+          <DiaryCalendarPopover
+            selectedDate={selectedDate}
+            entryDates={entryDates}
+            onSelectDate={(d) => switchDate(d)}
+          />
+        </div>
+      </div>
+
+      {/* Diary Book */}
+      {isLoadingDate ? (
+        <Skeleton className="h-[720px] w-full rounded-3xl" />
+      ) : (
+        <JournalBookEditor
+          key={`${selectedDate}-${restoreVersion}`}
+          selectedDate={selectedDate}
+          initialPageMode={initialPageMode}
+          entry={entry}
+          attachments={attachments}
+          attachmentsBySentence={attachmentsBySentence}
+          previousWrittenDate={previousWrittenDate}
+          nextWrittenDate={nextWrittenDate}
+          saveState={saveState}
+          isMutatingMedia={isMutatingMedia}
+          onScheduleAutosave={scheduleAutosave}
+          onSaveImmediate={saveEntryImmediate}
+          onAttachImages={attachImagesToSentence}
+          onReplaceImage={replaceSentenceImage}
+          onRemoveImage={removeSentenceImage}
+          onRelinkSentenceGroup={relinkSentenceGroup}
+          onTurnToDate={(nextDate, mode) =>
+            switchDate(nextDate, { pageMode: mode })
+          }
+        />
+      )}
+
+      {/* Journal Export & Restore */}
+      <ExportRestoreDialog
+        open={backupOpen}
+        onOpenChange={setBackupOpen}
+        moduleName="journal"
+        moduleLabel="Personal Journal"
+        onExport={() => journalController.buildExportPayload()}
+        onParseAndValidate={(raw) =>
+          journalController.parseAndValidateBackup(raw)
+        }
+        onRestore={async (validated, opts) => {
+          const result = await journalController.restoreBackup(validated, opts);
+          await refreshEntryDates();
+          await reloadCurrentDate();
+          setRestoreVersion((v) => v + 1);
+          return result;
+        }}
+      />
+    </div>
+  );
+}
