@@ -77,7 +77,7 @@ export function DashboardOverview({
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Sticky Notes
               </CardTitle>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:bg-white/12 dark:text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:bg-sky-400/15 dark:text-sky-300">
                 <StickyNote className="h-4 w-4" />
               </div>
             </CardHeader>
@@ -96,7 +96,7 @@ export function DashboardOverview({
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Journal Entries
               </CardTitle>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:bg-white/12 dark:text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:bg-sky-400/15 dark:text-sky-300">
                 <BookOpen className="h-4 w-4" />
               </div>
             </CardHeader>
@@ -115,7 +115,7 @@ export function DashboardOverview({
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Saved Bookmarks
               </CardTitle>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-600 dark:bg-white/12 dark:text-white">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-600 dark:bg-sky-400/15 dark:text-sky-300">
                 <Bookmark className="h-4 w-4" />
               </div>
             </CardHeader>
@@ -200,7 +200,7 @@ export function DashboardOverview({
                       {note.title || "Untitled note"}
                     </span>
                     {note.is_pinned && (
-                      <Pin className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-white" />
+                      <Pin className="h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-sky-300" />
                     )}
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">

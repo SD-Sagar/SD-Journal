@@ -7,7 +7,7 @@ export default function manifest() {
     start_url: "/dashboard",
     display: "standalone",
     background_color: "#faf8f5",
-    theme_color: "#050507",
+    theme_color: "#040812",
     icons: [
       {
         src: "/Neon%20SD-Journal%20Emblem.png",

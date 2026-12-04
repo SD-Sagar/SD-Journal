@@ -12,14 +12,14 @@ export default function LandingPage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/Neon%20SD-Journal%20Emblem.png"
             alt="SD-Journal Emblem"
-            className="h-9 w-9 rounded-xl object-cover shadow-sm"
+            className="h-11 w-11 rounded-xl border border-border/80 bg-black/5 object-cover shadow-sm dark:border-sky-400/45 dark:bg-[#040812]"
           />
-          <span className="text-lg font-semibold tracking-tight">
+          <span className="text-xl font-semibold tracking-tight">
             SD-Journal
           </span>
         </div>

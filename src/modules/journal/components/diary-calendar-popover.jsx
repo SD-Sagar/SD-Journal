@@ -146,8 +146,8 @@ export function DiaryCalendarPopover({
                     className={cn(
                       "absolute bottom-0.5 h-1 w-1 rounded-full",
                       isSelected
-                        ? "bg-amber-300 dark:bg-black"
-                        : "bg-amber-500 dark:bg-white"
+                        ? "bg-amber-300 dark:bg-slate-950"
+                        : "bg-amber-500 dark:bg-sky-400"
                     )}
                   />
                 )}
@@ -158,7 +158,7 @@ export function DiaryCalendarPopover({
 
         <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-white" />
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-sky-400" />
             Has entry
           </span>
           <Button

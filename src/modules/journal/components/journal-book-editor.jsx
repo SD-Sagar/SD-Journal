@@ -523,7 +523,7 @@ export function JournalBookEditor({
       {/* Physical Book Container */}
       <div
         ref={sheetRef}
-        className="relative overflow-hidden rounded-3xl border border-border bg-[var(--paper-bg)] shadow-[0_18px_48px_-24px_rgba(30,20,10,0.28)] dark:shadow-[0_0_40px_-14px_rgba(255,255,255,0.22)]"
+        className="relative overflow-hidden rounded-3xl border border-border bg-[var(--paper-bg)] shadow-[0_18px_48px_-24px_rgba(30,20,10,0.28)] dark:shadow-[0_0_40px_-14px_rgba(56,189,248,0.28)]"
       >
         {/* Subtle book-spine inner shadow on left */}
         <div
@@ -578,7 +578,7 @@ export function JournalBookEditor({
                 type="button"
                 onClick={handleOpenPhotoDrawer}
                 title="Open page photographs drawer"
-                className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-900 transition hover:bg-amber-500/25 dark:border-white/40 dark:bg-white/10 dark:text-white dark:hover:bg-white/20 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-900 transition hover:bg-amber-500/25 dark:border-sky-400/50 dark:bg-sky-400/15 dark:text-sky-100 dark:hover:bg-sky-400/25 cursor-pointer"
               >
                 <Camera className="h-3 w-3" />
                 <span>
@@ -595,7 +595,7 @@ export function JournalBookEditor({
                   </>
                 ) : saveState === "saved" ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-white" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-sky-400" />
                     Saved
                   </>
                 ) : null}
@@ -706,7 +706,7 @@ export function JournalBookEditor({
                 size="sm"
                 variant="outline"
                 onClick={handleOpenAttachForSentence}
-                className="border-amber-400/70 bg-amber-50/80 text-amber-950 hover:bg-amber-100 dark:border-white/40 dark:bg-white/10 dark:text-white dark:hover:bg-white/20"
+                className="border-amber-400/70 bg-amber-50/80 text-amber-950 hover:bg-amber-100 dark:border-sky-400/50 dark:bg-sky-500/15 dark:text-sky-100 dark:hover:bg-sky-500/25"
               >
                 <Camera className="h-3.5 w-3.5" />
                 Attach Photos to Sentence

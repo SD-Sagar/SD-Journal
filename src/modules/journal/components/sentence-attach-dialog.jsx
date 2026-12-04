@@ -49,7 +49,7 @@ export function SentenceAttachDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Camera className="h-4 w-4 text-amber-600 dark:text-white" />
+            <Camera className="h-4 w-4 text-amber-600 dark:text-sky-400" />
             Attach Photographs to Sentence
           </DialogTitle>
           <DialogDescription>
@@ -58,7 +58,7 @@ export function SentenceAttachDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 font-serif text-sm italic text-amber-950 dark:border-white/30 dark:bg-white/10 dark:text-white">
+        <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 font-serif text-sm italic text-amber-950 dark:border-sky-400/35 dark:bg-sky-500/10 dark:text-sky-50">
           &ldquo;{sentenceText}&rdquo;
         </div>
 

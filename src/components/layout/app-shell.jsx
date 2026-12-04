@@ -72,13 +72,13 @@ export function AppShell({ user, profile, children }) {
     <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card/60">
-        <div className="flex h-16 items-center justify-between border-b border-border px-5">
-          <Link href="/dashboard" className="flex items-center gap-2.5">
+        <div className="flex h-16 items-center justify-between border-b border-border px-4">
+          <Link href="/dashboard" className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/Neon%20SD-Journal%20Emblem.png"
               alt="SD-Journal Emblem"
-              className="h-9 w-9 rounded-xl object-cover shadow-xs"
+              className="h-10 w-10 rounded-xl border border-border/80 bg-black/5 object-cover shadow-xs dark:border-sky-400/40 dark:bg-[#040812]"
             />
             <span className="text-base font-semibold tracking-tight">
               SD-Journal
@@ -139,12 +139,12 @@ export function AppShell({ user, profile, children }) {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile Top Header */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur-md lg:hidden">
-          <Link href="/dashboard" className="flex items-center gap-2">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/Neon%20SD-Journal%20Emblem.png"
               alt="SD-Journal Emblem"
-              className="h-8 w-8 rounded-lg object-cover"
+              className="h-9 w-9 rounded-xl border border-border/70 bg-black/5 object-cover dark:border-sky-400/40 dark:bg-[#040812]"
             />
             <span className="font-semibold tracking-tight">SD-Journal</span>
           </Link>

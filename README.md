@@ -9,7 +9,7 @@ It brings together three independent modules plus a 5-day Recycle Bin inside a r
 3. **Bookmark Saver** — Organized link library with server-side URL metadata/favicon extraction, custom folders, relational tags, duplicate URL prevention, favorites, search/filter/sort, and safe external linking.
 4. **Recycle Bin (5-Day Recovery)** — Soft-deletes Sticky Notes, Bookmark URLs, and Bookmark Folders with a 5-day countdown before permanent deletion, one-click Restore, and immediate Delete Now.
 5. **Independent JSON Export & Restore** — Each module exports and restores its own versioned JSON archive (Merge or Replace All with preview & confirmation), preserving journal sentence UUIDs and Cloudinary asset references.
-6. **Themes & Installable App (PWA)** — Warm Light Mode by default, monochrome Void Black & Glowing White **Solo Leveling** Dark Mode (with Red reserved strictly for delete/destructive actions), and installable desktop/mobile PWA support using `public/Neon SD-Journal Emblem.png`.
+6. **Themes & Installable App (PWA)** — Warm Light Mode by default, **Solo Leveling System** Dark Mode (abyssal midnight navy background, electric cyan glowing borders, and ice-white text, with Red reserved strictly for delete/destructive actions), and installable desktop/mobile PWA support using `public/Neon SD-Journal Emblem.png`.
 
 ---
 

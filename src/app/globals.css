@@ -32,35 +32,35 @@
 }
 
 /* ============================================================================
-   Solo Leveling Dark Mode — Monochrome Void Black & Glowing White
-   (Red is reserved strictly for delete / destructive actions)
+   Solo Leveling System Dark Mode — Abyssal Midnight Navy, Electric Cyan & Ice-White
+   (Matches reference System UI window; Red reserved strictly for delete actions)
    ============================================================================ */
 .dark {
-  --background: #050507;
-  --foreground: #ffffff;
-  --card: #0a0a0e;
-  --card-foreground: #ffffff;
-  --popover: #0e0e13;
-  --popover-foreground: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #050507;
-  --secondary: #15151a;
-  --secondary-foreground: #ffffff;
-  --muted: #111116;
-  --muted-foreground: #a8a8b3;
-  --accent: #1a1a21;
-  --accent-foreground: #ffffff;
+  --background: #040812;
+  --foreground: #f0f9ff;
+  --card: #081224;
+  --card-foreground: #f0f9ff;
+  --popover: #0a162c;
+  --popover-foreground: #f0f9ff;
+  --primary: #38bdf8;
+  --primary-foreground: #030914;
+  --secondary: #0d1c36;
+  --secondary-foreground: #e0f2fe;
+  --muted: #0b172c;
+  --muted-foreground: #8bb8dc;
+  --accent: #102546;
+  --accent-foreground: #f0f9ff;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.22);
-  --input: rgba(255, 255, 255, 0.24);
-  --ring: #ffffff;
+  --border: rgba(56, 189, 248, 0.28);
+  --input: rgba(56, 189, 248, 0.32);
+  --ring: #38bdf8;
 
-  /* Journal obsidian ruled paper (Black & White) */
-  --paper-bg: #070709;
-  --paper-line: rgba(255, 255, 255, 0.1);
-  --paper-margin: rgba(255, 255, 255, 0.28);
-  --paper-spine: rgba(255, 255, 255, 0.08);
+  /* Journal System Window ruled paper (Abyssal Navy + Ice-Blue rules) */
+  --paper-bg: #061020;
+  --paper-line: rgba(125, 211, 252, 0.14);
+  --paper-margin: rgba(56, 189, 248, 0.38);
+  --paper-spine: rgba(14, 165, 233, 0.16);
 }
 
 @theme inline {
@@ -100,13 +100,14 @@ body {
   overflow-x: hidden;
 }
 
-/* Solo Leveling System Aura in Dark Mode (Glowing White on Black) */
+/* Solo Leveling System Window Aura in Dark Mode */
 .dark .shadow-xs,
 .dark .shadow-sm,
 .dark .shadow-md,
 .dark .shadow-lg {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 0 24px -8px rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 18px -12px rgba(56, 189, 248, 0.35),
+    0 0 0 1px rgba(56, 189, 248, 0.22),
+    0 10px 28px -12px rgba(14, 165, 233, 0.32);
 }
 
 /* Custom subtle scrollbars */
@@ -125,7 +126,7 @@ body {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(56, 189, 248, 0.32);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -133,7 +134,7 @@ body {
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.52);
+  background: rgba(56, 189, 248, 0.6);
 }
 
 /* ============================================================================
@@ -288,22 +289,22 @@ body {
   box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.22);
 }
 
-/* Solo Leveling Dark Mode highlight: Glowing White on Obsidian Black */
+/* Solo Leveling System Dark Mode highlight: Electric Cyan & Ice-White */
 .dark .sentence-photo-highlight {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.1) 0%,
-    rgba(255, 255, 255, 0.2) 100%
+    rgba(14, 165, 233, 0.18) 0%,
+    rgba(56, 189, 248, 0.3) 100%
   );
-  border-bottom: 1.5px solid #ffffff;
-  color: #ffffff;
+  border-bottom: 1.5px solid #38bdf8;
+  color: #f0f9ff;
 }
 
 .dark .sentence-photo-highlight:hover {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(255, 255, 255, 0.3) 100%
+    rgba(14, 165, 233, 0.28) 0%,
+    rgba(56, 189, 248, 0.44) 100%
   );
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.42);
 }

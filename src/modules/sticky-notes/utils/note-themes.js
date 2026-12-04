@@ -4,7 +4,7 @@ export const NOTE_COLOR_PRESETS = [
     label: "Default",
     swatch: "bg-card border-border",
     cardClass:
-      "bg-card text-card-foreground border-border dark:bg-[#0a0a0e] dark:text-white dark:border-white/25 dark:hover:border-white/60 dark:shadow-[0_0_24px_-8px_rgba(255,255,255,0.28)]",
+      "bg-card text-card-foreground border-border dark:bg-[#081224] dark:text-[#f0f9ff] dark:border-sky-400/35 dark:hover:border-sky-400/75 dark:shadow-[0_0_24px_-8px_rgba(56,189,248,0.32)]",
   },
   {
     id: "amber",

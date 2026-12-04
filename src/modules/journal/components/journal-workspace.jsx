@@ -80,9 +80,9 @@ export function JournalWorkspace({
 
       {/* Graceful 12:00 AM Midnight Rollover Banner (when actively writing across midnight) */}
       {midnightPromptDate && (
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm dark:border-white/40 dark:bg-white/10 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm dark:border-sky-400/45 dark:bg-sky-500/10 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
-            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-white" />
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-sky-400" />
             <div>
               <p className="font-semibold text-foreground">
                 Midnight passed — {formatDiaryHeading(midnightPromptDate).full}{" "}

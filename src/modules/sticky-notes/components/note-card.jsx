@@ -93,8 +93,8 @@ export function NoteCard({
               "rounded-full p-1.5 transition cursor-pointer shrink-0",
               note.is_pinned
                 ? hasImage
-                  ? "bg-white/25 text-amber-300 dark:text-white"
-                  : "bg-amber-500/20 text-amber-600 dark:bg-white/15 dark:text-white"
+                  ? "bg-white/25 text-amber-300 dark:text-sky-300"
+                  : "bg-amber-500/20 text-amber-600 dark:bg-sky-400/20 dark:text-sky-300"
                 : hasImage
                 ? "opacity-0 group-hover:opacity-100 hover:bg-white/20 text-white"
                 : "opacity-0 group-hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10"

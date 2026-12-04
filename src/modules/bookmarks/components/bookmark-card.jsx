@@ -94,7 +94,7 @@ export function BookmarkCard({
               className={cn(
                 "rounded-lg p-1.5 transition cursor-pointer",
                 bookmark.is_favorite
-                  ? "text-amber-500 dark:text-white"
+                  ? "text-amber-500 dark:text-sky-400"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground"
               )}
             >
