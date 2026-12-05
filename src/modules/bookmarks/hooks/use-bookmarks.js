@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 import { bookmarksController } from "@/modules/bookmarks/controllers/bookmarks-controller";
 
 export function useBookmarks({
@@ -15,15 +16,60 @@ export function useBookmarks({
   const [selectedTag, setSelectedTag] = useState("all");
   const [sortBy, setSortBy] = useState("newest"); // "newest" | "oldest" | "title" | "favorites"
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async ({ silent = false } = {}) => {
     try {
       const data = await bookmarksController.loadAll();
       setBookmarks(data.bookmarks);
       setFolders(data.folders);
     } catch (err) {
-      toast.error(err.message || "Failed to refresh bookmarks.");
+      if (!silent) {
+        toast.error(err.message || "Failed to refresh bookmarks.");
+      }
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    bookmarksController
+      .loadAll()
+      .then((data) => {
+        if (!active) return;
+        setBookmarks(data.bookmarks);
+        setFolders(data.folders);
+      })
+      .catch(() => {});
+
+    function onFocusOrVisible() {
+      if (document.visibilityState !== "hidden") {
+        refreshAll({ silent: true });
+      }
+    }
+
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("focus", onFocusOrVisible);
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("sd-journal-live-bookmarks")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookmarks" },
+        () => refreshAll({ silent: true })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookmark_folders" },
+        () => refreshAll({ silent: true })
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("focus", onFocusOrVisible);
+      supabase.removeChannel(channel);
+    };
+  }, [refreshAll]);
 
   const createBookmark = useCallback(async (input) => {
     const created = await bookmarksController.createBookmark(input);

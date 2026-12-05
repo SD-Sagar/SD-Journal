@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 import { stickyNotesController } from "@/modules/sticky-notes/controllers/sticky-notes-controller";
 
 export function useStickyNotes(initialNotes = []) {
@@ -13,25 +14,65 @@ export function useStickyNotes(initialNotes = []) {
   const [saveState, setSaveState] = useState("idle"); // "idle" | "saving" | "saved" | "error"
   const debounceTimers = useRef(new Map());
 
-  const refreshNotes = useCallback(async () => {
+  const refreshNotes = useCallback(async ({ silent = false } = {}) => {
+    if (debounceTimers.current.size > 0) return;
     try {
-      setIsLoading(true);
+      if (!silent) setIsLoading(true);
       const data = await stickyNotesController.loadNotes();
-      setNotes(data);
+      if (debounceTimers.current.size === 0) {
+        setNotes(data);
+      }
     } catch (err) {
-      toast.error(err.message || "Failed to load sticky notes.");
+      if (!silent) {
+        toast.error(err.message || "Failed to load sticky notes.");
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    let active = true;
+    stickyNotesController
+      .loadNotes()
+      .then((data) => {
+        if (active && debounceTimers.current.size === 0) {
+          setNotes(data);
+        }
+      })
+      .catch(() => {});
+
+    function onFocusOrVisible() {
+      if (document.visibilityState !== "hidden") {
+        refreshNotes({ silent: true });
+      }
+    }
+
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("focus", onFocusOrVisible);
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("sd-journal-live-notes")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "sticky_notes" },
+        () => {
+          refreshNotes({ silent: true });
+        }
+      )
+      .subscribe();
+
     const timers = debounceTimers.current;
     return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("focus", onFocusOrVisible);
+      supabase.removeChannel(channel);
       timers.forEach((t) => clearTimeout(t));
       timers.clear();
     };
-  }, []);
+  }, [refreshNotes]);
 
   const createNote = useCallback(async (input) => {
     try {

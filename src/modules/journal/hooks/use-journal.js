@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
 import { journalController } from "@/modules/journal/controllers/journal-controller";
 import { EMPTY_JOURNAL_DOC } from "@/modules/journal/services/journal-service";
 import { uploadImageToCloudinary } from "@/lib/cloudinary/client";
 import { useMidnightClock } from "@/modules/journal/hooks/use-midnight-clock";
+import { getTodayDateString } from "@/lib/utils/date";
 
 export function useJournal({
   initialDate,
@@ -18,15 +20,18 @@ export function useJournal({
   const [attachments, setAttachments] = useState(initialAttachments);
   const [entryDates, setEntryDates] = useState(initialEntryDates);
   const [isLoadingDate, setIsLoadingDate] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [isMutatingMedia, setIsMutatingMedia] = useState(false);
-  const [initialPageMode, setInitialPageMode] = useState("first"); // "first" | "last"
+  const [initialPageMode, setInitialPageMode] = useState("first");
   const [midnightPromptDate, setMidnightPromptDate] = useState(null);
+  const [remoteSyncVersion, setRemoteSyncVersion] = useState(0);
 
   const autosaveTimerRef = useRef(null);
   const pendingDraftRef = useRef(null); // { targetDate, payload }
   const activeDateRef = useRef(initialDate);
   const entryRef = useRef(initialEntry);
+  const lastLocalSaveAtRef = useRef(initialEntry?.updated_at || null);
 
   useEffect(() => {
     activeDateRef.current = selectedDate;
@@ -59,6 +64,8 @@ export function useJournal({
         content_text: payload.content_text ?? currentEntry?.content_text ?? "",
         word_count: payload.word_count ?? currentEntry?.word_count ?? 0,
       });
+
+      lastLocalSaveAtRef.current = saved.updated_at;
 
       if (activeDateRef.current === targetDate) {
         setEntry(saved);
@@ -96,6 +103,93 @@ export function useJournal({
     return persistForDate(pending.targetDate, pending.payload);
   }, [persistForDate]);
 
+  const flushKeepaliveOnHide = useCallback(() => {
+    const pending = pendingDraftRef.current;
+    if (!pending) return;
+
+    if (autosaveTimerRef.current) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+
+    const currentEntry =
+      activeDateRef.current === pending.targetDate ? entryRef.current : null;
+
+    const body = {
+      entry_date: pending.targetDate,
+      title: pending.payload.title ?? currentEntry?.title ?? "",
+      mood:
+        pending.payload.mood !== undefined
+          ? pending.payload.mood
+          : currentEntry?.mood ?? null,
+      content_json:
+        pending.payload.content_json ??
+        currentEntry?.content_json ??
+        EMPTY_JOURNAL_DOC,
+      content_text:
+        pending.payload.content_text ?? currentEntry?.content_text ?? "",
+      word_count: pending.payload.word_count ?? currentEntry?.word_count ?? 0,
+    };
+
+    pendingDraftRef.current = null;
+
+    try {
+      fetch("/api/journal/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // Fallback handled if page remains alive
+    }
+  }, []);
+
+  const refreshEntryDates = useCallback(async () => {
+    try {
+      const dates = await journalController.loadEntryDates();
+      setEntryDates(dates);
+    } catch {
+      // ignore silent refresh errors
+    }
+  }, []);
+
+  const reloadCurrentDate = useCallback(async ({ showSpinner = false } = {}) => {
+    // Never overwrite unsaved local edits while user is mid-keystroke
+    if (pendingDraftRef.current) return;
+
+    if (showSpinner) setIsSyncing(true);
+    try {
+      const targetDate = activeDateRef.current;
+      const { entry: loadedEntry, attachments: loadedAtts } =
+        await journalController.loadDate(targetDate);
+
+      if (activeDateRef.current !== targetDate || pendingDraftRef.current) {
+        return;
+      }
+
+      const prevUpdated = entryRef.current?.updated_at || null;
+      const nextUpdated = loadedEntry?.updated_at || null;
+      const hasRemoteChange =
+        nextUpdated !== prevUpdated &&
+        nextUpdated !== lastLocalSaveAtRef.current;
+
+      setEntry(loadedEntry);
+      setAttachments(loadedAtts || []);
+
+      if (hasRemoteChange) {
+        lastLocalSaveAtRef.current = nextUpdated;
+        setRemoteSyncVersion((v) => v + 1);
+      }
+    } catch (err) {
+      if (showSpinner) {
+        toast.error(err.message || "Failed to sync diary entry.");
+      }
+    } finally {
+      if (showSpinner) setIsSyncing(false);
+    }
+  }, []);
+
   const switchDate = useCallback(
     async (nextDate, { pageMode = "first" } = {}) => {
       if (!nextDate) return;
@@ -104,7 +198,6 @@ export function useJournal({
         return;
       }
 
-      // Always flush any unsaved content to the previous date before switching
       await flushPendingSave();
 
       setIsLoadingDate(true);
@@ -116,6 +209,7 @@ export function useJournal({
       try {
         const { entry: loadedEntry, attachments: loadedAtts } =
           await journalController.loadDate(nextDate);
+        lastLocalSaveAtRef.current = loadedEntry?.updated_at || null;
         setEntry(loadedEntry);
         setAttachments(loadedAtts || []);
         if (typeof window !== "undefined") {
@@ -132,11 +226,83 @@ export function useJournal({
     [flushPendingSave]
   );
 
+  // Sync local device date & fetch latest DB state on mount (fixes UTC server drift
+  // and stale Next.js router/PWA snapshots across PC & Mobile)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hasExplicitDate = Boolean(params.get("date"));
+    const localToday = getTodayDateString();
+
+    const timer = setTimeout(() => {
+      if (!hasExplicitDate && localToday !== initialDate) {
+        switchDate(localToday, { pageMode: "first" });
+      } else {
+        reloadCurrentDate();
+        refreshEntryDates();
+      }
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Flush pending mobile/desktop edits on hide/close, and re-sync on return/focus
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") {
+        flushKeepaliveOnHide();
+      } else if (document.visibilityState === "visible") {
+        reloadCurrentDate();
+        refreshEntryDates();
+      }
+    }
+
+    function handleFocus() {
+      reloadCurrentDate();
+      refreshEntryDates();
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", flushKeepaliveOnHide);
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", flushKeepaliveOnHide);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [flushKeepaliveOnHide, reloadCurrentDate, refreshEntryDates]);
+
+  // Live Supabase Realtime listener (when enabled in Supabase publication)
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("sd-journal-live-entries")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "journal_entries" },
+        () => {
+          reloadCurrentDate();
+          refreshEntryDates();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "journal_image_attachments" },
+        () => {
+          reloadCurrentDate();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [reloadCurrentDate, refreshEntryDates]);
+
   // Smart & accurate local midnight rollover
   const todayDate = useMidnightClock(
     useCallback(
       async (previousToday, newToday) => {
-        // Flush anything currently buffered strictly to its original date
         await flushPendingSave();
 
         if (activeDateRef.current !== previousToday) {
@@ -145,42 +311,19 @@ export function useJournal({
 
         const currentText = (entryRef.current?.content_text || "").trim();
         const currentTitle = (entryRef.current?.title || "").trim();
-        const isUntouched = !currentText && !currentTitle && !pendingDraftRef.current;
+        const isUntouched =
+          !currentText && !currentTitle && !pendingDraftRef.current;
 
         if (isUntouched) {
           toast.info("Midnight passed — turned to today's new diary page.");
           await switchDate(newToday, { pageMode: "first" });
         } else {
-          // Never interrupt mid-sentence: yesterday stays safely saved, prompt to flip
           setMidnightPromptDate(newToday);
         }
       },
       [flushPendingSave, switchDate]
     )
   );
-
-  const refreshEntryDates = useCallback(async () => {
-    try {
-      const dates = await journalController.loadEntryDates();
-      setEntryDates(dates);
-    } catch {
-      // ignore silent refresh errors
-    }
-  }, []);
-
-  const reloadCurrentDate = useCallback(async () => {
-    setIsLoadingDate(true);
-    try {
-      const { entry: loadedEntry, attachments: loadedAtts } =
-        await journalController.loadDate(activeDateRef.current);
-      setEntry(loadedEntry);
-      setAttachments(loadedAtts || []);
-    } catch (err) {
-      toast.error(err.message || "Failed to refresh diary entry.");
-    } finally {
-      setIsLoadingDate(false);
-    }
-  }, []);
 
   const saveEntryImmediate = useCallback(
     async (payload) => {
@@ -195,7 +338,7 @@ export function useJournal({
   );
 
   const scheduleAutosave = useCallback(
-    (draftPatch, delayMs = 650) => {
+    (draftPatch, delayMs = 600) => {
       const targetDate = activeDateRef.current;
       pendingDraftRef.current = { targetDate, payload: draftPatch };
       setSaveState("saving");
@@ -337,10 +480,11 @@ export function useJournal({
     return map;
   }, [attachments]);
 
-  // Written-date navigation helpers for book-style Prev / Next Page
   const { previousWrittenDate, nextWrittenDate } = useMemo(() => {
     const written = entryDates
-      .filter((d) => (d.word_count || 0) > 0 || (d.title || "").trim().length > 0)
+      .filter(
+        (d) => (d.word_count || 0) > 0 || (d.title || "").trim().length > 0
+      )
       .map((d) => d.entry_date)
       .sort();
 
@@ -359,6 +503,7 @@ export function useJournal({
     dismissMidnightPrompt: () => setMidnightPromptDate(null),
     selectedDate,
     initialPageMode,
+    remoteSyncVersion,
     entry,
     attachments,
     attachmentsBySentence,
@@ -366,6 +511,7 @@ export function useJournal({
     previousWrittenDate,
     nextWrittenDate,
     isLoadingDate,
+    isSyncing,
     saveState,
     isMutatingMedia,
     switchDate,

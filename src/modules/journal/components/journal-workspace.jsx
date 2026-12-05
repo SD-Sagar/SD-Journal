@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   FileJson,
+  RefreshCw,
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export function JournalWorkspace({
     dismissMidnightPrompt,
     selectedDate,
     initialPageMode,
+    remoteSyncVersion,
     entry,
     attachments,
     attachmentsBySentence,
@@ -36,6 +38,7 @@ export function JournalWorkspace({
     previousWrittenDate,
     nextWrittenDate,
     isLoadingDate,
+    isSyncing,
     saveState,
     isMutatingMedia,
     switchDate,
@@ -72,10 +75,27 @@ export function JournalWorkspace({
           </p>
         </div>
 
-        <Button variant="outline" onClick={() => setBackupOpen(true)}>
-          <FileJson className="h-4 w-4" />
-          Export / Restore
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isSyncing}
+            onClick={async () => {
+              await reloadCurrentDate({ showSpinner: true });
+              await refreshEntryDates();
+            }}
+            title="Sync latest entries across devices"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isSyncing ? "animate-spin" : ""}`}
+            />
+            <span className="hidden sm:inline">Sync</span>
+          </Button>
+          <Button variant="outline" onClick={() => setBackupOpen(true)}>
+            <FileJson className="h-4 w-4" />
+            Export / Restore
+          </Button>
+        </div>
       </div>
 
       {/* Graceful 12:00 AM Midnight Rollover Banner (when actively writing across midnight) */}
@@ -161,7 +181,7 @@ export function JournalWorkspace({
         <Skeleton className="h-[720px] w-full rounded-3xl" />
       ) : (
         <JournalBookEditor
-          key={`${selectedDate}-${restoreVersion}`}
+          key={`${selectedDate}-${restoreVersion}-${remoteSyncVersion}`}
           selectedDate={selectedDate}
           initialPageMode={initialPageMode}
           entry={entry}

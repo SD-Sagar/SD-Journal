@@ -87,6 +87,16 @@ export function JournalBookEditor({
   const [wordCount, setWordCount] = useState(entry?.word_count || 0);
   const [activeFontId, setActiveFontId] = useState("serif");
   const pendingFontRef = useRef(null);
+  const titleRef = useRef(title);
+  const moodRef = useRef(mood);
+
+  useEffect(() => {
+    titleRef.current = title;
+  }, [title]);
+
+  useEffect(() => {
+    moodRef.current = mood;
+  }, [mood]);
 
   // 30-line virtual pagination state
   const [pagedMode, setPagedMode] = useState(true);
@@ -160,9 +170,10 @@ export function JournalBookEditor({
       const text = ed.getText();
       const wc = countWords(text);
       setWordCount(wc);
+      const currentMood = moodRef.current;
       onScheduleAutosave({
-        title,
-        mood: mood === "none" ? null : mood,
+        title: titleRef.current,
+        mood: currentMood === "none" ? null : currentMood,
         content_json: json,
         content_text: text,
         word_count: wc,
