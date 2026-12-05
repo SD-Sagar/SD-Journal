@@ -133,48 +133,15 @@ export function JournalWorkspace({
         </div>
       )}
 
-      {/* Date Switcher Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3 py-2.5 shadow-xs">
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => switchDate(addDaysToDateString(selectedDate, -1))}
-            disabled={isLoadingDate}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Previous Day
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => switchDate(addDaysToDateString(selectedDate, 1))}
-            disabled={isLoadingDate}
-          >
-            Next Day
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {!isToday && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => switchDate(todayDate)}
-              disabled={isLoadingDate}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Today
-            </Button>
-          )}
-          <DiaryCalendarPopover
-            selectedDate={selectedDate}
-            entryDates={entryDates}
-            onSelectDate={(d) => switchDate(d)}
-          />
-        </div>
-      </div>
+      {/* Date Switcher Toolbar (Top) */}
+      <DateNavigationBar
+        selectedDate={selectedDate}
+        todayDate={todayDate}
+        isToday={isToday}
+        isLoadingDate={isLoadingDate}
+        entryDates={entryDates}
+        onSelectDate={(d) => switchDate(d)}
+      />
 
       {/* Diary Book */}
       {isLoadingDate ? (
@@ -185,6 +152,7 @@ export function JournalWorkspace({
           selectedDate={selectedDate}
           initialPageMode={initialPageMode}
           entry={entry}
+          entryDates={entryDates}
           attachments={attachments}
           attachmentsBySentence={attachmentsBySentence}
           previousWrittenDate={previousWrittenDate}
@@ -202,6 +170,16 @@ export function JournalWorkspace({
           }
         />
       )}
+
+      {/* Date Switcher Toolbar (Bottom — convenient after reading/writing a full page) */}
+      <DateNavigationBar
+        selectedDate={selectedDate}
+        todayDate={todayDate}
+        isToday={isToday}
+        isLoadingDate={isLoadingDate}
+        entryDates={entryDates}
+        onSelectDate={(d) => switchDate(d)}
+      />
 
       {/* Journal Export & Restore */}
       <ExportRestoreDialog
@@ -221,6 +199,63 @@ export function JournalWorkspace({
           return result;
         }}
       />
+    </div>
+  );
+}
+
+function DateNavigationBar({
+  selectedDate,
+  todayDate,
+  isToday,
+  isLoadingDate,
+  entryDates,
+  onSelectDate,
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-2.5 py-2 shadow-xs sm:px-3 sm:py-2.5">
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="px-2 sm:px-3 text-xs sm:text-sm"
+          onClick={() => onSelectDate(addDaysToDateString(selectedDate, -1))}
+          disabled={isLoadingDate}
+        >
+          <ChevronLeft className="h-4 w-4" />
+          <span className="sm:hidden">Prev Day</span>
+          <span className="hidden sm:inline">Previous Day</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="px-2 sm:px-3 text-xs sm:text-sm"
+          onClick={() => onSelectDate(addDaysToDateString(selectedDate, 1))}
+          disabled={isLoadingDate}
+        >
+          <span className="sm:hidden">Next Day</span>
+          <span className="hidden sm:inline">Next Day</span>
+          <ChevronRight className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        {!isToday && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onSelectDate(todayDate)}
+            disabled={isLoadingDate}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Today
+          </Button>
+        )}
+        <DiaryCalendarPopover
+          selectedDate={selectedDate}
+          entryDates={entryDates}
+          onSelectDate={onSelectDate}
+        />
+      </div>
     </div>
   );
 }

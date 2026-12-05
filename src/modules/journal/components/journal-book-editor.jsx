@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
 import { TextStyle } from "@tiptap/extension-text-style";
 import FontFamily from "@tiptap/extension-font-family";
+import Typography from "@tiptap/extension-typography";
 import {
   Bold,
   BookOpen,
@@ -14,15 +16,18 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileDown,
   Heading2,
   Italic,
   List,
   ListOrdered,
   Loader2,
   Quote,
+  Redo2,
   ScrollText,
   Type,
   Underline as UnderlineIcon,
+  Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,8 +42,10 @@ import {
 } from "@/components/ui/select";
 import { ImageLightbox } from "@/components/shared/image-lightbox";
 import { SentenceAttachment } from "@/modules/journal/editor/sentence-attachment-mark";
+import { SmartAutoCapitalize } from "@/modules/journal/editor/smart-auto-capitalize";
 import { SentenceAttachDialog } from "@/modules/journal/components/sentence-attach-dialog";
 import { JournalPhotosDrawer } from "@/modules/journal/components/journal-photos-drawer";
+import { JournalPdfDialog } from "@/modules/journal/components/journal-pdf-dialog";
 import {
   countWords,
   extractSentenceTextMap,
@@ -68,6 +75,7 @@ export function JournalBookEditor({
   selectedDate,
   initialPageMode = "first",
   entry,
+  entryDates = [],
   attachments,
   attachmentsBySentence,
   previousWrittenDate,
@@ -107,11 +115,13 @@ export function JournalBookEditor({
   const appliedInitialModeRef = useRef(false);
   const currentPageRef = useRef(1);
 
-  // Sentence-attachment modal, lightbox & photo drawer state
+  // Sentence-attachment modal, lightbox, photo drawer & PDF dialog state
   const [attachTarget, setAttachTarget] = useState(null);
   const [activeLightbox, setActiveLightbox] = useState(null); // { sentenceId, initialIndex }
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerGroups, setDrawerGroups] = useState([]);
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [pdfSnapshot, setPdfSnapshot] = useState(null);
 
   const heading = formatDiaryHeading(selectedDate);
 
@@ -153,6 +163,8 @@ export function JournalBookEditor({
       Underline,
       TextStyle,
       FontFamily,
+      Typography,
+      SmartAutoCapitalize,
       Placeholder.configure({
         placeholder:
           "Dear Diary — write freely about today. Select any text to change its font style, or highlight a sentence to bind photographs...",
@@ -163,6 +175,9 @@ export function JournalBookEditor({
     editorProps: {
       attributes: {
         class: "journal-prosemirror min-h-[960px]",
+        spellcheck: "true",
+        autocorrect: "on",
+        autocapitalize: "sentences",
       },
     },
     onUpdate({ editor: ed }) {
@@ -529,16 +544,25 @@ export function JournalBookEditor({
     ? attachmentsBySentence.get(activeLightbox.sentenceId) || []
     : [];
 
+  function handleOpenPdfDialog() {
+    setPdfSnapshot({
+      title,
+      mood: mood === "none" ? null : mood,
+      html: editor?.getHTML() || "<p></p>",
+    });
+    setPdfDialogOpen(true);
+  }
+
   return (
     <div className="space-y-4">
-      {/* Physical Book Container */}
+      {/* Physical Book Container (overflow-x-clip keeps position: sticky toolbar working!) */}
       <div
         ref={sheetRef}
-        className="relative overflow-hidden rounded-3xl border border-border bg-[var(--paper-bg)] shadow-[0_18px_48px_-24px_rgba(30,20,10,0.28)] dark:shadow-[0_0_40px_-14px_rgba(56,189,248,0.28)]"
+        className="relative overflow-x-clip rounded-3xl border border-border bg-[var(--paper-bg)] shadow-[0_18px_48px_-24px_rgba(30,20,10,0.28)] dark:shadow-[0_0_40px_-14px_rgba(56,189,248,0.28)]"
       >
         {/* Subtle book-spine inner shadow on left */}
         <div
-          className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[var(--paper-spine)] to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 w-5 rounded-l-3xl bg-gradient-to-r from-[var(--paper-spine)] to-transparent"
           aria-hidden="true"
         />
         {/* Classic notebook vertical margin line on wider screens */}
@@ -548,7 +572,7 @@ export function JournalBookEditor({
         />
 
         {/* Diary Page Header */}
-        <div className="relative border-b border-border/80 px-6 py-5 md:pl-16 md:pr-8">
+        <div className="relative rounded-t-3xl border-b border-border/80 px-4 py-4 sm:px-6 sm:py-5 md:pl-16 md:pr-8">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
             <div>
               <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
@@ -566,9 +590,9 @@ export function JournalBookEditor({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <Select value={mood} onValueChange={handleMoodChange}>
-                <SelectTrigger className="h-8 w-36 bg-background/70 text-xs">
+                <SelectTrigger className="h-8 w-32 sm:w-36 bg-background/70 text-xs">
                   <SelectValue placeholder="Mood" />
                 </SelectTrigger>
                 <SelectContent>
@@ -598,7 +622,19 @@ export function JournalBookEditor({
                 </span>
               </button>
 
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground min-w-[64px] justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenPdfDialog}
+                title="Save entry as PDF"
+                className="h-7 px-2.5 text-xs bg-background/70"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                <span>PDF</span>
+              </Button>
+
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground min-w-[58px] justify-end">
                 {saveState === "saving" ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -620,20 +656,70 @@ export function JournalBookEditor({
             placeholder="Give today's page a chapter title (optional)..."
             className="mt-3 border-0 bg-transparent px-0 font-serif text-lg font-medium shadow-none placeholder:text-muted-foreground/60 focus-visible:ring-0"
           />
+
+          {/* Top Page Navigation Strip (always reachable at top too!) */}
+          {pagedMode && (
+            <div className="mt-3 flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                disabled={!canGoPrevPage}
+                onClick={handlePrevPageClick}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Prev Page
+              </Button>
+              <span className="font-serif text-xs font-medium text-muted-foreground">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                disabled={!canGoNextPage}
+                onClick={handleNextPageClick}
+              >
+                Next Page
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          )}
         </div>
 
-        {/* Writing, Inline Font-Style & Sentence-Attachment Toolbar */}
+        {/* Sticky Writing, Undo/Redo, Inline Font-Style & Sentence-Attachment Toolbar */}
         {editor && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/30 px-4 py-2 md:pl-16 md:pr-8">
-            <div className="flex flex-wrap items-center gap-1">
+          <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-1.5 border-b border-border/80 bg-card/95 px-3 py-2 backdrop-blur-md lg:top-0 sm:px-4 md:pl-16 md:pr-8">
+            <div className="flex flex-wrap items-center gap-0.5 sm:gap-1">
+              <ToolbarButton
+                active={false}
+                disabled={!editor.can().undo()}
+                onClick={() => editor.chain().focus().undo().run()}
+                label="Undo"
+              >
+                <Undo2 className="h-4 w-4" />
+              </ToolbarButton>
+              <ToolbarButton
+                active={false}
+                disabled={!editor.can().redo()}
+                onClick={() => editor.chain().focus().redo().run()}
+                label="Redo"
+              >
+                <Redo2 className="h-4 w-4" />
+              </ToolbarButton>
+
+              <div className="mx-0.5 h-4 w-px bg-border sm:mx-1" />
+
               {/* Inline Font Style Picker (only affects selected or newly typed text) */}
               <Select value={activeFontId} onValueChange={handleFontChange}>
                 <SelectTrigger
-                  className="h-8 w-36 bg-card/80 text-xs"
+                  className="h-8 w-28 sm:w-36 bg-card/80 text-xs"
                   title="Font for selected or upcoming text"
                 >
                   <Type className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                  <SelectValue placeholder="Font style" />
+                  <SelectValue placeholder="Font" />
                 </SelectTrigger>
                 <SelectContent
                   onCloseAutoFocus={(e) => {
@@ -655,7 +741,7 @@ export function JournalBookEditor({
                 </SelectContent>
               </Select>
 
-              <div className="mx-1 h-4 w-px bg-border" />
+              <div className="mx-0.5 h-4 w-px bg-border sm:mx-1" />
 
               <ToolbarButton
                 active={editor.isActive("bold")}
@@ -678,7 +764,7 @@ export function JournalBookEditor({
               >
                 <UnderlineIcon className="h-4 w-4" />
               </ToolbarButton>
-              <div className="mx-1 h-4 w-px bg-border" />
+              <div className="mx-0.5 hidden h-4 w-px bg-border sm:block sm:mx-1" />
               <ToolbarButton
                 active={editor.isActive("heading", { level: 2 })}
                 onClick={() =>
@@ -711,16 +797,19 @@ export function JournalBookEditor({
               </ToolbarButton>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 onClick={handleOpenAttachForSentence}
-                className="border-amber-400/70 bg-amber-50/80 text-amber-950 hover:bg-amber-100 dark:border-sky-400/50 dark:bg-sky-500/15 dark:text-sky-100 dark:hover:bg-sky-500/25"
+                className="h-8 px-2.5 text-xs border-amber-400/70 bg-amber-50/80 text-amber-950 hover:bg-amber-100 dark:border-sky-400/50 dark:bg-sky-500/15 dark:text-sky-100 dark:hover:bg-sky-500/25"
               >
                 <Camera className="h-3.5 w-3.5" />
-                Attach Photos to Sentence
+                <span className="sm:hidden">Photo</span>
+                <span className="hidden sm:inline">
+                  Attach Photos to Sentence
+                </span>
               </Button>
 
               <Button
@@ -733,17 +822,17 @@ export function JournalBookEditor({
                     ? "Switch to continuous scroll view"
                     : "Switch to 30-line physical page view"
                 }
-                className="text-xs text-muted-foreground"
+                className="h-8 px-2 text-xs text-muted-foreground"
               >
                 {pagedMode ? (
                   <>
                     <BookOpen className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">30-Line Page</span>
+                    <span className="hidden md:inline">30-Line Page</span>
                   </>
                 ) : (
                   <>
                     <ScrollText className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Scroll</span>
+                    <span className="hidden md:inline">Scroll</span>
                   </>
                 )}
               </Button>
@@ -751,9 +840,52 @@ export function JournalBookEditor({
           </div>
         )}
 
+        {/* Floating Selection Menu (appears near highlighted text, away from mobile OS popup) */}
+        {editor && (
+          <BubbleMenu
+            editor={editor}
+            options={{ placement: "bottom", offset: 10 }}
+            shouldShow={({ state }) => !state.selection.empty}
+            className="flex flex-wrap items-center gap-0.5 rounded-xl border border-border bg-popover/95 p-1 text-popover-foreground shadow-lg backdrop-blur-md"
+          >
+            <ToolbarButton
+              active={editor.isActive("bold")}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+              label="Bold"
+            >
+              <Bold className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              active={editor.isActive("italic")}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+              label="Italic"
+            >
+              <Italic className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              active={editor.isActive("underline")}
+              onClick={() => editor.chain().focus().toggleUnderline().run()}
+              label="Underline"
+            >
+              <UnderlineIcon className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <div className="mx-0.5 h-4 w-px bg-border" />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={handleOpenAttachForSentence}
+              className="h-7 gap-1 px-2 text-xs"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              Attach Photo
+            </Button>
+          </BubbleMenu>
+        )}
+
         {/* Ruled Diary Writing Surface — Exact 32px Line Grid, 30 Lines Per Page */}
         <div
-          className="journal-paper relative px-6 py-0 md:pl-16 md:pr-10"
+          className="journal-paper relative px-4 py-0 sm:px-6 md:pl-16 md:pr-10"
           onClick={handleEditorSurfaceClick}
         >
           <div
@@ -780,7 +912,7 @@ export function JournalBookEditor({
         </div>
 
         {/* Book Page Navigation Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/80 bg-muted/25 px-6 py-3 md:pl-16 md:pr-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-3xl border-t border-border/80 bg-muted/25 px-4 py-3 sm:px-6 md:pl-16 md:pr-8">
           <p className="text-xs text-muted-foreground">
             Keep writing past line 30 to turn to the next page automatically, or
             click any{" "}
@@ -886,6 +1018,17 @@ export function JournalBookEditor({
         }}
       />
 
+      {/* PDF Save / Print Dialog */}
+      <JournalPdfDialog
+        open={pdfDialogOpen}
+        onOpenChange={setPdfDialogOpen}
+        currentDate={selectedDate}
+        currentPage={currentPage}
+        currentTotalPages={totalPages}
+        currentEntrySnapshot={pdfSnapshot}
+        entryDates={entryDates}
+      />
+
       {/* Sentence Photo Lightbox */}
       <ImageLightbox
         key={activeLightbox?.sentenceId || "closed"}
@@ -923,15 +1066,16 @@ export function JournalBookEditor({
   );
 }
 
-function ToolbarButton({ active, onClick, label, children }) {
+function ToolbarButton({ active, disabled = false, onClick, label, children }) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       title={label}
       aria-label={label}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-lg text-sm transition cursor-pointer",
+        "flex h-8 w-8 items-center justify-center rounded-lg text-sm transition cursor-pointer disabled:pointer-events-none disabled:opacity-40",
         active
           ? "bg-primary text-primary-foreground shadow-xs"
           : "text-muted-foreground hover:bg-accent hover:text-foreground"

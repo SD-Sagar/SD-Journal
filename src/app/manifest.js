@@ -6,8 +6,8 @@ export default function manifest() {
       "Personal productivity sanctuary for sticky notes, daily journaling with sentence-level photo memories, and organized bookmarks.",
     start_url: "/dashboard",
     display: "standalone",
-    background_color: "#faf8f5",
-    theme_color: "#040812",
+    background_color: "#000000",
+    theme_color: "#000000",
     icons: [
       {
         src: "/Neon%20SD-Journal%20Emblem.png",
