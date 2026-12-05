@@ -1,5 +1,9 @@
 import { createClient } from "@/lib/supabase/client";
 import { deleteImageFromCloudinary } from "@/lib/cloudinary/client";
+import {
+  buildJournalPreviewText,
+  compactTipTapJson,
+} from "@/modules/journal/utils/storage-optimizer";
 
 export const EMPTY_JOURNAL_DOC = {
   type: "doc",
@@ -47,6 +51,9 @@ export const journalService = {
     } = await supabase.auth.getUser();
     if (!user) throw new Error("Not authenticated.");
 
+    const compactedJson = compactTipTapJson(content_json || EMPTY_JOURNAL_DOC);
+    const previewText = buildJournalPreviewText(content_text, 200);
+
     const { data, error } = await supabase
       .from("journal_entries")
       .upsert(
@@ -54,8 +61,8 @@ export const journalService = {
           user_id: user.id,
           entry_date,
           title: title || "",
-          content_json: content_json || EMPTY_JOURNAL_DOC,
-          content_text: content_text || "",
+          content_json: compactedJson,
+          content_text: previewText,
           mood: mood || null,
           word_count: word_count || 0,
         },
@@ -66,6 +73,25 @@ export const journalService = {
 
     if (error) throw new Error(error.message);
     return data;
+  },
+
+  async deleteEntryIfNoAttachments(entryId) {
+    if (!entryId) return false;
+    const supabase = createClient();
+    const { count, error: countErr } = await supabase
+      .from("journal_image_attachments")
+      .select("id", { count: "exact", head: true })
+      .eq("journal_entry_id", entryId);
+
+    if (countErr || (count ?? 0) > 0) return false;
+
+    const { error } = await supabase
+      .from("journal_entries")
+      .delete()
+      .eq("id", entryId);
+
+    if (error) throw new Error(error.message);
+    return true;
   },
 
   async createAttachment({
@@ -251,8 +277,8 @@ export const journalService = {
           user_id: user.id,
           entry_date: rec.entry_date,
           title: rec.title || "",
-          content_json: rec.content_json || EMPTY_JOURNAL_DOC,
-          content_text: rec.content_text || "",
+          content_json: compactTipTapJson(rec.content_json || EMPTY_JOURNAL_DOC),
+          content_text: buildJournalPreviewText(rec.content_text || "", 200),
           mood: rec.mood || null,
           word_count: rec.word_count || 0,
         })

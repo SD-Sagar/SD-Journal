@@ -44,6 +44,7 @@ export function JournalWorkspace({
     switchDate,
     saveEntryImmediate,
     scheduleAutosave,
+    flushPendingSave,
     attachImagesToSentence,
     replaceSentenceImage,
     removeSentenceImage,
@@ -160,6 +161,7 @@ export function JournalWorkspace({
           saveState={saveState}
           isMutatingMedia={isMutatingMedia}
           onScheduleAutosave={scheduleAutosave}
+          onFlushAutosave={flushPendingSave}
           onSaveImmediate={saveEntryImmediate}
           onAttachImages={attachImagesToSentence}
           onReplaceImage={replaceSentenceImage}

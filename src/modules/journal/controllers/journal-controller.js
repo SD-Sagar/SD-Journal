@@ -4,6 +4,7 @@ import {
 } from "@/lib/utils/export-schema";
 import { journalExportSchema } from "@/modules/journal/validations/journal-schema";
 import { journalService } from "@/modules/journal/services/journal-service";
+import { extractPlainTextFromDoc } from "@/modules/journal/utils/storage-optimizer";
 
 export const journalController = {
   async loadEntryDates() {
@@ -16,6 +17,10 @@ export const journalController = {
 
   async saveEntry(payload) {
     return journalService.upsertEntry(payload);
+  },
+
+  async deleteEntryIfEmpty(entryId) {
+    return journalService.deleteEntryIfNoAttachments(entryId);
   },
 
   async addAttachment(payload) {
@@ -63,7 +68,8 @@ export const journalController = {
         entry_date: e.entry_date,
         title: e.title,
         content_json: e.content_json,
-        content_text: e.content_text,
+        content_text:
+          extractPlainTextFromDoc(e.content_json) || e.content_text || "",
         mood: e.mood,
         word_count: e.word_count,
         created_at: e.created_at,

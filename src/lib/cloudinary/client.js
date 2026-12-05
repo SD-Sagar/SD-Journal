@@ -34,6 +34,57 @@ export function validateImageFile(file) {
 }
 
 /**
+ * Safely downscales and compresses large camera photos client-side before upload
+ * (max 1920px longest side, WebP 0.85 quality) while preserving animated GIFs
+ * and falling back to the original file if compression doesn't save bytes.
+ */
+async function optimizeImageBeforeUpload(
+  file,
+  { maxDimension = 1920, quality = 0.85 } = {}
+) {
+  if (
+    typeof document === "undefined" ||
+    file.type === "image/gif" ||
+    file.size < 180 * 1024
+  ) {
+    return file;
+  }
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = bitmap;
+    const scale = Math.min(1, maxDimension / Math.max(width, height));
+    const targetW = Math.max(1, Math.round(width * scale));
+    const targetH = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+    bitmap.close();
+
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/webp", quality)
+    );
+
+    if (!blob || blob.size >= file.size) {
+      return file;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}.webp`, { type: "image/webp" });
+  } catch {
+    return file;
+  }
+}
+
+/**
  * Uploads a validated image file directly to Cloudinary using a server-signed payload.
  * @param {File} file
  * @param {{ scope?: "sticky-notes" | "journal" }} options
@@ -43,6 +94,8 @@ export async function uploadImageToCloudinary(file, { scope = "journal" } = {}) 
   if (!validation.valid) {
     throw new Error(validation.error);
   }
+
+  const optimizedFile = await optimizeImageBeforeUpload(file);
 
   const signResponse = await fetch("/api/cloudinary/sign", {
     method: "POST",
@@ -59,7 +112,7 @@ export async function uploadImageToCloudinary(file, { scope = "journal" } = {}) 
     await signResponse.json();
 
   const formData = new FormData();
-  formData.append("file", file);
+  formData.append("file", optimizedFile);
   formData.append("api_key", apiKey);
   formData.append("timestamp", String(timestamp));
   formData.append("signature", signature);

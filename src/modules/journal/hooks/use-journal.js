@@ -8,6 +8,11 @@ import { EMPTY_JOURNAL_DOC } from "@/modules/journal/services/journal-service";
 import { uploadImageToCloudinary } from "@/lib/cloudinary/client";
 import { useMidnightClock } from "@/modules/journal/hooks/use-midnight-clock";
 import { getTodayDateString } from "@/lib/utils/date";
+import {
+  buildJournalWriteSignature,
+  compactTipTapJson,
+  isJournalPayloadEmpty,
+} from "@/modules/journal/utils/storage-optimizer";
 
 export function useJournal({
   initialDate,
@@ -32,6 +37,17 @@ export function useJournal({
   const activeDateRef = useRef(initialDate);
   const entryRef = useRef(initialEntry);
   const lastLocalSaveAtRef = useRef(initialEntry?.updated_at || null);
+  const lastPersistedSigRef = useRef(
+    initialEntry
+      ? buildJournalWriteSignature({
+          entry_date: initialEntry.entry_date,
+          title: initialEntry.title,
+          mood: initialEntry.mood,
+          content_json: compactTipTapJson(initialEntry.content_json),
+          word_count: initialEntry.word_count,
+        })
+      : null
+  );
 
   useEffect(() => {
     activeDateRef.current = selectedDate;
@@ -47,25 +63,79 @@ export function useJournal({
     };
   }, []);
 
-  const persistForDate = useCallback(async (targetDate, payload) => {
+  const persistForDate = useCallback(async (targetDate, payload, { force = false } = {}) => {
+    const currentEntry =
+      activeDateRef.current === targetDate ? entryRef.current : null;
+    const nextTitle = payload.title ?? currentEntry?.title ?? "";
+    const nextMood =
+      payload.mood !== undefined ? payload.mood : currentEntry?.mood ?? null;
+    const nextJson = compactTipTapJson(
+      payload.content_json ?? currentEntry?.content_json ?? EMPTY_JOURNAL_DOC
+    );
+    const nextText = payload.content_text ?? currentEntry?.content_text ?? "";
+    const nextWordCount = payload.word_count ?? currentEntry?.word_count ?? 0;
+
+    // Skip or remove completely empty rows (unless photos are attached)
+    if (
+      !force &&
+      isJournalPayloadEmpty({
+        title: nextTitle,
+        mood: nextMood,
+        word_count: nextWordCount,
+      })
+    ) {
+      if (!currentEntry?.id) {
+        setSaveState("idle");
+        return null;
+      }
+
+      try {
+        setSaveState("saving");
+        const deleted = await journalController.deleteEntryIfEmpty(
+          currentEntry.id
+        );
+        if (deleted) {
+          lastPersistedSigRef.current = null;
+          if (activeDateRef.current === targetDate) {
+            setEntry(null);
+          }
+          setEntryDates((prev) =>
+            prev.filter((d) => d.entry_date !== targetDate)
+          );
+          setSaveState("idle");
+          return null;
+        }
+      } catch {
+        // Fall through to normal upsert if empty cleanup didn't apply
+      }
+    }
+
+    const sig = buildJournalWriteSignature({
+      entry_date: targetDate,
+      title: nextTitle,
+      mood: nextMood,
+      content_json: nextJson,
+      word_count: nextWordCount,
+    });
+
+    if (!force && sig === lastPersistedSigRef.current) {
+      setSaveState("saved");
+      return currentEntry;
+    }
+
     setSaveState("saving");
     try {
-      const currentEntry =
-        activeDateRef.current === targetDate ? entryRef.current : null;
       const saved = await journalController.saveEntry({
         entry_date: targetDate,
-        title: payload.title ?? currentEntry?.title ?? "",
-        mood:
-          payload.mood !== undefined
-            ? payload.mood
-            : currentEntry?.mood ?? null,
-        content_json:
-          payload.content_json ?? currentEntry?.content_json ?? EMPTY_JOURNAL_DOC,
-        content_text: payload.content_text ?? currentEntry?.content_text ?? "",
-        word_count: payload.word_count ?? currentEntry?.word_count ?? 0,
+        title: nextTitle,
+        mood: nextMood,
+        content_json: nextJson,
+        content_text: nextText,
+        word_count: nextWordCount,
       });
 
       lastLocalSaveAtRef.current = saved.updated_at;
+      lastPersistedSigRef.current = sig;
 
       if (activeDateRef.current === targetDate) {
         setEntry(saved);
@@ -179,6 +249,15 @@ export function useJournal({
 
       if (hasRemoteChange) {
         lastLocalSaveAtRef.current = nextUpdated;
+        lastPersistedSigRef.current = loadedEntry
+          ? buildJournalWriteSignature({
+              entry_date: loadedEntry.entry_date,
+              title: loadedEntry.title,
+              mood: loadedEntry.mood,
+              content_json: compactTipTapJson(loadedEntry.content_json),
+              word_count: loadedEntry.word_count,
+            })
+          : null;
         setRemoteSyncVersion((v) => v + 1);
       }
     } catch (err) {
@@ -210,6 +289,15 @@ export function useJournal({
         const { entry: loadedEntry, attachments: loadedAtts } =
           await journalController.loadDate(nextDate);
         lastLocalSaveAtRef.current = loadedEntry?.updated_at || null;
+        lastPersistedSigRef.current = loadedEntry
+          ? buildJournalWriteSignature({
+              entry_date: loadedEntry.entry_date,
+              title: loadedEntry.title,
+              mood: loadedEntry.mood,
+              content_json: compactTipTapJson(loadedEntry.content_json),
+              word_count: loadedEntry.word_count,
+            })
+          : null;
         setEntry(loadedEntry);
         setAttachments(loadedAtts || []);
         if (typeof window !== "undefined") {
@@ -338,7 +426,7 @@ export function useJournal({
   );
 
   const scheduleAutosave = useCallback(
-    (draftPatch, delayMs = 600) => {
+    (draftPatch, delayMs = 1500) => {
       const targetDate = activeDateRef.current;
       pendingDraftRef.current = { targetDate, payload: draftPatch };
       setSaveState("saving");
@@ -517,6 +605,7 @@ export function useJournal({
     switchDate,
     saveEntryImmediate,
     scheduleAutosave,
+    flushPendingSave,
     attachImagesToSentence,
     replaceSentenceImage,
     removeSentenceImage,

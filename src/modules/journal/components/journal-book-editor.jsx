@@ -83,6 +83,7 @@ export function JournalBookEditor({
   saveState,
   isMutatingMedia,
   onScheduleAutosave,
+  onFlushAutosave,
   onSaveImmediate,
   onAttachImages,
   onReplaceImage,
@@ -193,6 +194,9 @@ export function JournalBookEditor({
         content_text: text,
         word_count: wc,
       });
+    },
+    onBlur() {
+      onFlushAutosave?.();
     },
   });
 

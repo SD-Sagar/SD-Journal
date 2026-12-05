@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  buildJournalPreviewText,
+  compactTipTapJson,
+  isJournalPayloadEmpty,
+} from "@/modules/journal/utils/storage-optimizer";
 
 /**
  * Lightweight keepalive endpoint used on `pagehide` / `visibilitychange`
@@ -18,8 +23,34 @@ export async function POST(request) {
     }
 
     const body = await request.json().catch(() => null);
-    if (!body || !body.entry_date || !/^\d{4}-\d{2}-\d{2}$/.test(body.entry_date)) {
-      return NextResponse.json({ error: "Invalid entry payload." }, { status: 400 });
+    if (
+      !body ||
+      !body.entry_date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(body.entry_date)
+    ) {
+      return NextResponse.json(
+        { error: "Invalid entry payload." },
+        { status: 400 }
+      );
+    }
+
+    const isEmpty = isJournalPayloadEmpty({
+      title: body.title,
+      mood: body.mood,
+      word_count: Number(body.word_count || 0),
+    });
+
+    if (isEmpty) {
+      const { data: existing } = await supabase
+        .from("journal_entries")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("entry_date", body.entry_date)
+        .maybeSingle();
+
+      if (!existing) {
+        return NextResponse.json({ ok: true, skippedEmpty: true });
+      }
     }
 
     const { data, error } = await supabase
@@ -29,12 +60,13 @@ export async function POST(request) {
           user_id: user.id,
           entry_date: body.entry_date,
           title: typeof body.title === "string" ? body.title : "",
-          content_json: body.content_json || {
-            type: "doc",
-            content: [{ type: "paragraph" }],
-          },
-          content_text:
-            typeof body.content_text === "string" ? body.content_text : "",
+          content_json: compactTipTapJson(
+            body.content_json || {
+              type: "doc",
+              content: [{ type: "paragraph" }],
+            }
+          ),
+          content_text: buildJournalPreviewText(body.content_text, 200),
           mood: body.mood || null,
           word_count: Number(body.word_count || 0),
         },
