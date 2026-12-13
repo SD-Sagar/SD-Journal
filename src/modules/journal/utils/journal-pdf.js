@@ -4,7 +4,9 @@ import Underline from "@tiptap/extension-underline";
 import { TextStyle } from "@tiptap/extension-text-style";
 import FontFamily from "@tiptap/extension-font-family";
 import Typography from "@tiptap/extension-typography";
+import TextAlign from "@tiptap/extension-text-align";
 import { SentenceAttachment } from "@/modules/journal/editor/sentence-attachment-mark";
+import { PageSectionAttributes } from "@/modules/journal/editor/page-section-extension";
 import { EMPTY_JOURNAL_DOC } from "@/modules/journal/services/journal-service";
 import { formatDiaryHeading } from "@/lib/utils/date";
 
@@ -17,6 +19,8 @@ function getPrintExtensions() {
     TextStyle,
     FontFamily,
     Typography,
+    TextAlign.configure({ types: ["heading", "paragraph"] }),
+    PageSectionAttributes,
     SentenceAttachment,
   ];
 }
@@ -56,6 +60,67 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function resolvePrintedPageSections(
+  htmlString,
+  totalPages,
+  baseTitle,
+  baseMood
+) {
+  const result = new Map();
+  if (typeof document === "undefined") {
+    for (let p = 1; p <= totalPages; p++) {
+      result.set(p, { title: baseTitle || "", mood: baseMood || null });
+    }
+    return result;
+  }
+
+  const probe = document.createElement("div");
+  probe.style.position = "fixed";
+  probe.style.left = "-99999px";
+  probe.style.top = "0";
+  probe.style.width = "652px";
+  probe.style.visibility = "hidden";
+  probe.style.fontFamily = "Georgia, Cambria, serif";
+  probe.style.fontSize = "17px";
+  probe.style.lineHeight = "32px";
+  probe.className = "journal-prosemirror";
+  probe.innerHTML = htmlString || "<p></p>";
+  document.body.appendChild(probe);
+
+  const probeRect = probe.getBoundingClientRect();
+  const blocks = Array.from(probe.children).map((el) => ({
+    relTop: el.getBoundingClientRect().top - probeRect.top,
+    title: el.getAttribute("data-section-title"),
+    mood: el.getAttribute("data-section-mood"),
+  }));
+
+  document.body.removeChild(probe);
+
+  for (let p = 1; p <= totalPages; p++) {
+    if (p === 1) {
+      result.set(p, { title: baseTitle || "", mood: baseMood || null });
+      continue;
+    }
+
+    const pageTopPx = (p - 1) * PRINT_PAGE_HEIGHT_PX;
+    let effectiveTitle = baseTitle || "";
+    let effectiveMood = baseMood || null;
+
+    for (const b of blocks) {
+      if (b.relTop <= pageTopPx + 12) {
+        if (b.title !== null) effectiveTitle = b.title;
+        if (b.mood !== null) {
+          effectiveMood = b.mood === "none" ? null : b.mood;
+        }
+      }
+    }
+
+    result.set(p, { title: effectiveTitle, mood: effectiveMood });
+  }
+
+  return result;
+}
+
 /**
  * Opens an isolated print iframe with numbered 30-line diary pages for Save as PDF.
  */
@@ -71,10 +136,17 @@ export function printJournalPages({
   const heading = formatDiaryHeading(entryDate);
   const safeFrom = Math.max(1, Math.min(fromPage, totalPages));
   const safeTo = Math.max(safeFrom, Math.min(toPage, totalPages));
+  const pageSections = resolvePrintedPageSections(
+    htmlString,
+    totalPages,
+    title,
+    mood
+  );
 
   const pagesMarkup = [];
   for (let p = safeFrom; p <= safeTo; p++) {
     const offset = (p - 1) * PRINT_PAGE_HEIGHT_PX;
+    const sec = pageSections.get(p) || { title, mood };
     pagesMarkup.push(`
       <section class="diary-sheet">
         <header class="sheet-header">
@@ -82,13 +154,13 @@ export function printJournalPages({
             <div class="sheet-eyebrow">${escapeHtml(heading.weekday)} · ${heading.year}</div>
             <h1 class="sheet-date">${escapeHtml(heading.monthDay)}</h1>
             ${
-              title
-                ? `<div class="sheet-title">${escapeHtml(title)}</div>`
+              sec.title
+                ? `<div class="sheet-title">${escapeHtml(sec.title)}</div>`
                 : ""
             }
           </div>
           <div class="sheet-meta">
-            ${mood ? `<span class="badge">${escapeHtml(mood)}</span>` : ""}
+            ${sec.mood ? `<span class="badge">${escapeHtml(sec.mood)}</span>` : ""}
             <span class="badge">Page ${p} of ${totalPages}</span>
           </div>
         </header>
@@ -219,6 +291,12 @@ export function printJournalPages({
         padding-left: 14px;
         font-style: italic;
         color: #6e655c;
+      }
+      .sheet-prose hr {
+        border: 0;
+        height: 1px;
+        margin: 15px 0 16px 0;
+        background: #dfd6ca;
       }
       .sentence-photo-highlight {
         background: rgba(253, 224, 71, 0.35);

@@ -34,17 +34,37 @@ export const recycleBinService = {
 
     const cutoffIso = new Date(Date.now() - RETENTION_MS).toISOString();
 
-    // Clean up Cloudinary custom images on expired sticky notes first
-    const { data: expiredNotes } = await supabase
-      .from("sticky_notes")
-      .select("id, bg_type, bg_image_public_id")
-      .eq("user_id", user.id)
-      .not("deleted_at", "is", null)
-      .lte("deleted_at", cutoffIso);
+    // Clean up Cloudinary images on expired sticky notes, password cards & saved drawings first
+    const [{ data: expiredNotes }, { data: expiredPasswords }, { data: expiredDrawings }] =
+      await Promise.all([
+        supabase
+          .from("sticky_notes")
+          .select("id, bg_type, bg_image_public_id")
+          .eq("user_id", user.id)
+          .not("deleted_at", "is", null)
+          .lte("deleted_at", cutoffIso),
+        supabase
+          .from("password_archive")
+          .select("id, bg_type, bg_image_public_id")
+          .eq("user_id", user.id)
+          .not("deleted_at", "is", null)
+          .lte("deleted_at", cutoffIso),
+        supabase
+          .from("drawing_assets")
+          .select("id, cloudinary_public_id")
+          .eq("user_id", user.id)
+          .not("deleted_at", "is", null)
+          .lte("deleted_at", cutoffIso),
+      ]);
 
-    for (const note of expiredNotes || []) {
-      if (note.bg_type === "custom_image" && note.bg_image_public_id) {
-        deleteImageFromCloudinary(note.bg_image_public_id).catch(() => {});
+    for (const item of [...(expiredNotes || []), ...(expiredPasswords || [])]) {
+      if (item.bg_type === "custom_image" && item.bg_image_public_id) {
+        deleteImageFromCloudinary(item.bg_image_public_id).catch(() => {});
+      }
+    }
+    for (const drawing of expiredDrawings || []) {
+      if (drawing.cloudinary_public_id) {
+        deleteImageFromCloudinary(drawing.cloudinary_public_id).catch(() => {});
       }
     }
 
@@ -67,6 +87,18 @@ export const recycleBinService = {
         .eq("user_id", user.id)
         .not("deleted_at", "is", null)
         .lte("deleted_at", cutoffIso),
+      supabase
+        .from("password_archive")
+        .delete()
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .lte("deleted_at", cutoffIso),
+      supabase
+        .from("drawing_assets")
+        .delete()
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .lte("deleted_at", cutoffIso),
     ]);
   },
 
@@ -74,27 +106,46 @@ export const recycleBinService = {
     await this.purgeExpired();
     const supabase = createClient();
 
-    const [notesRes, bookmarksRes, foldersRes] = await Promise.all([
-      supabase
-        .from("sticky_notes")
-        .select("*")
-        .not("deleted_at", "is", null)
-        .order("deleted_at", { ascending: false }),
-      supabase
-        .from("bookmarks")
-        .select("*")
-        .not("deleted_at", "is", null)
-        .order("deleted_at", { ascending: false }),
-      supabase
-        .from("bookmark_folders")
-        .select("*")
-        .not("deleted_at", "is", null)
-        .order("deleted_at", { ascending: false }),
-    ]);
+    const [notesRes, bookmarksRes, foldersRes, passwordsRes, drawingsRes] =
+      await Promise.all([
+        supabase
+          .from("sticky_notes")
+          .select("*")
+          .not("deleted_at", "is", null)
+          .order("deleted_at", { ascending: false }),
+        supabase
+          .from("bookmarks")
+          .select("*")
+          .not("deleted_at", "is", null)
+          .order("deleted_at", { ascending: false }),
+        supabase
+          .from("bookmark_folders")
+          .select("*")
+          .not("deleted_at", "is", null)
+          .order("deleted_at", { ascending: false }),
+        supabase
+          .from("password_archive")
+          .select("*")
+          .not("deleted_at", "is", null)
+          .order("deleted_at", { ascending: false }),
+        supabase
+          .from("drawing_assets")
+          .select("*")
+          .not("deleted_at", "is", null)
+          .order("deleted_at", { ascending: false }),
+      ]);
 
     if (notesRes.error) throw new Error(notesRes.error.message);
     if (bookmarksRes.error) throw new Error(bookmarksRes.error.message);
     if (foldersRes.error) throw new Error(foldersRes.error.message);
+    if (passwordsRes.error) throw new Error(passwordsRes.error.message);
+    if (drawingsRes.error && drawingsRes.error.code !== "42P01") {
+      // Allow Recycle Bin to keep working before 005_drawing_archive.sql is executed
+      const msg = drawingsRes.error.message || "";
+      if (!msg.includes("drawing_assets")) {
+        throw new Error(msg);
+      }
+    }
 
     const unified = [
       ...(notesRes.data || []).map((n) => ({
@@ -123,6 +174,26 @@ export const recycleBinService = {
         subtitle: "Bookmark folder",
         deleted_at: f.deleted_at,
         raw: f,
+      })),
+      ...(passwordsRes.data || []).map((p) => ({
+        uid: `password-${p.id}`,
+        kind: "password",
+        id: p.id,
+        title: p.title || "Untitled password",
+        subtitle: p.username || "Password archive entry",
+        deleted_at: p.deleted_at,
+        raw: p,
+      })),
+      ...(drawingsRes.data || []).map((d) => ({
+        uid: `drawing-${d.id}`,
+        kind: "drawing",
+        id: d.id,
+        title: d.title || "Untitled Painting",
+        subtitle: d.entry_date
+          ? `Drawing Archive (${d.entry_date})`
+          : "Saved Cloudinary painting",
+        deleted_at: d.deleted_at,
+        raw: d,
       })),
     ];
 
@@ -171,6 +242,24 @@ export const recycleBinService = {
         }
         throw new Error(error.message);
       }
+      return;
+    }
+
+    if (item.kind === "password") {
+      const { error } = await supabase
+        .from("password_archive")
+        .update({ deleted_at: null })
+        .eq("id", item.id);
+      if (error) throw new Error(error.message);
+      return;
+    }
+
+    if (item.kind === "drawing") {
+      const { error } = await supabase
+        .from("drawing_assets")
+        .update({ deleted_at: null })
+        .eq("id", item.id);
+      if (error) throw new Error(error.message);
     }
   },
 
@@ -180,6 +269,21 @@ export const recycleBinService = {
     if (item.kind === "note") {
       const { error } = await supabase
         .from("sticky_notes")
+        .delete()
+        .eq("id", item.id);
+      if (error) throw new Error(error.message);
+      if (
+        item.raw?.bg_type === "custom_image" &&
+        item.raw?.bg_image_public_id
+      ) {
+        deleteImageFromCloudinary(item.raw.bg_image_public_id).catch(() => {});
+      }
+      return;
+    }
+
+    if (item.kind === "password") {
+      const { error } = await supabase
+        .from("password_archive")
         .delete()
         .eq("id", item.id);
       if (error) throw new Error(error.message);
@@ -207,6 +311,20 @@ export const recycleBinService = {
         .delete()
         .eq("id", item.id);
       if (error) throw new Error(error.message);
+      return;
+    }
+
+    if (item.kind === "drawing") {
+      const { error } = await supabase
+        .from("drawing_assets")
+        .delete()
+        .eq("id", item.id);
+      if (error) throw new Error(error.message);
+      if (item.raw?.cloudinary_public_id) {
+        deleteImageFromCloudinary(item.raw.cloudinary_public_id).catch(
+          () => {}
+        );
+      }
     }
   },
 

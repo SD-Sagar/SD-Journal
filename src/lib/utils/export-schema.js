@@ -5,7 +5,13 @@ export const EXPORT_FORMAT_VERSION = "1.0.0";
 
 export const exportEnvelopeSchema = z.object({
   application: z.literal(EXPORT_APP_NAME),
-  module: z.enum(["sticky-notes", "journal", "bookmarks"]),
+  module: z.enum([
+    "sticky-notes",
+    "journal",
+    "bookmarks",
+    "password-archive",
+    "drawing-archive",
+  ]),
   version: z.string().min(1),
   exportedAt: z.string().min(1),
   metadata: z.record(z.string(), z.any()).optional(),

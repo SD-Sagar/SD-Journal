@@ -36,28 +36,53 @@ export default async function RecycleBinPage() {
       .eq("user_id", user.id)
       .not("deleted_at", "is", null)
       .lte("deleted_at", cutoffIso),
+    supabase
+      .from("password_archive")
+      .delete()
+      .eq("user_id", user.id)
+      .not("deleted_at", "is", null)
+      .lte("deleted_at", cutoffIso),
+    supabase
+      .from("drawing_assets")
+      .delete()
+      .eq("user_id", user.id)
+      .not("deleted_at", "is", null)
+      .lte("deleted_at", cutoffIso),
   ]);
 
-  const [notesRes, bookmarksRes, foldersRes] = await Promise.all([
-    supabase
-      .from("sticky_notes")
-      .select("*")
-      .eq("user_id", user.id)
-      .not("deleted_at", "is", null)
-      .order("deleted_at", { ascending: false }),
-    supabase
-      .from("bookmarks")
-      .select("*")
-      .eq("user_id", user.id)
-      .not("deleted_at", "is", null)
-      .order("deleted_at", { ascending: false }),
-    supabase
-      .from("bookmark_folders")
-      .select("*")
-      .eq("user_id", user.id)
-      .not("deleted_at", "is", null)
-      .order("deleted_at", { ascending: false }),
-  ]);
+  const [notesRes, bookmarksRes, foldersRes, passwordsRes, drawingsRes] =
+    await Promise.all([
+      supabase
+        .from("sticky_notes")
+        .select("*")
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }),
+      supabase
+        .from("bookmarks")
+        .select("*")
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }),
+      supabase
+        .from("bookmark_folders")
+        .select("*")
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }),
+      supabase
+        .from("password_archive")
+        .select("*")
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }),
+      supabase
+        .from("drawing_assets")
+        .select("*")
+        .eq("user_id", user.id)
+        .not("deleted_at", "is", null)
+        .order("deleted_at", { ascending: false }),
+    ]);
 
   const initialItems = [
     ...(notesRes.data || []).map((n) => ({
@@ -86,6 +111,26 @@ export default async function RecycleBinPage() {
       subtitle: "Bookmark folder",
       deleted_at: f.deleted_at,
       raw: f,
+    })),
+    ...(passwordsRes.data || []).map((p) => ({
+      uid: `password-${p.id}`,
+      kind: "password",
+      id: p.id,
+      title: p.title || "Untitled password",
+      subtitle: p.username || "Password archive entry",
+      deleted_at: p.deleted_at,
+      raw: p,
+    })),
+    ...(drawingsRes.data || []).map((d) => ({
+      uid: `drawing-${d.id}`,
+      kind: "drawing",
+      id: d.id,
+      title: d.title || "Untitled Painting",
+      subtitle: d.entry_date
+        ? `Drawing Archive (${d.entry_date})`
+        : "Saved Cloudinary painting",
+      deleted_at: d.deleted_at,
+      raw: d,
     })),
   ].sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
 

@@ -5,6 +5,8 @@ import {
   Bookmark,
   Clock,
   Folder,
+  KeyRound,
+  Paintbrush,
   RotateCcw,
   StickyNote,
   Trash2,
@@ -29,6 +31,14 @@ const KIND_META = {
   folder: {
     label: "Folder",
     icon: Folder,
+  },
+  password: {
+    label: "Password",
+    icon: KeyRound,
+  },
+  drawing: {
+    label: "Saved Painting",
+    icon: Paintbrush,
   },
 };
 
@@ -56,8 +66,9 @@ export function RecycleBinWorkspace({ initialItems = [] }) {
             Recycle Bin
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Deleted notes, bookmark URLs, and folders stay here for{" "}
-            <strong>5 days</strong> before being removed forever.
+            Deleted notes, bookmark URLs, folders, passwords, and saved
+            paintings stay here for <strong>5 days</strong> before being removed
+            forever.
           </p>
         </div>
 
@@ -85,6 +96,12 @@ export function RecycleBinWorkspace({ initialItems = [] }) {
           </TabsTrigger>
           <TabsTrigger value="folder">
             Folders ({items.filter((i) => i.kind === "folder").length})
+          </TabsTrigger>
+          <TabsTrigger value="password">
+            Passwords ({items.filter((i) => i.kind === "password").length})
+          </TabsTrigger>
+          <TabsTrigger value="drawing">
+            Paintings ({items.filter((i) => i.kind === "drawing").length})
           </TabsTrigger>
         </TabsList>
       </Tabs>

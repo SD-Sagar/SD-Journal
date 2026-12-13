@@ -15,7 +15,12 @@ export async function POST(request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const allowedScopes = new Set(["sticky-notes", "journal", "bookmarks"]);
+    const allowedScopes = new Set([
+      "sticky-notes",
+      "journal",
+      "bookmarks",
+      "drawings",
+    ]);
     const scope = allowedScopes.has(body.scope) ? body.scope : "journal";
 
     const folder = `sd-journal/${user.id}/${scope}`;

@@ -219,6 +219,13 @@ body {
   line-height: 32px;
 }
 
+.journal-prosemirror hr {
+  border: 0;
+  height: 1px;
+  margin: 15px 0 16px 0;
+  background-color: var(--border);
+}
+
 .journal-prosemirror span[style*="font-family"] {
   line-height: 32px;
 }

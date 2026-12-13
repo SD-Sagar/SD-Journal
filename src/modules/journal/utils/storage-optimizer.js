@@ -51,7 +51,11 @@ export function compactTipTapJson(node) {
     if (key === "attrs" && typeof val === "object" && !Array.isArray(val)) {
       const cleanedAttrs = {};
       for (const [ak, av] of Object.entries(val)) {
-        if (av !== undefined && av !== null && av !== "") {
+        if (
+          av !== undefined &&
+          av !== null &&
+          !(ak !== "sectionTitle" && av === "")
+        ) {
           cleanedAttrs[ak] = av;
         }
       }

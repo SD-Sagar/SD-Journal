@@ -6,6 +6,8 @@ const PROTECTED_PREFIXES = [
   "/sticky-notes",
   "/journal",
   "/bookmarks",
+  "/passwords",
+  "/drawings",
   "/recycle-bin",
 ];
 

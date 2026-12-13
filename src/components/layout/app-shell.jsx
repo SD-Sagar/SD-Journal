@@ -6,9 +6,11 @@ import { usePathname } from "next/navigation";
 import {
   Bookmark,
   BookOpen,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
+  Paintbrush,
   StickyNote,
   Trash2,
   X,
@@ -16,6 +18,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
+import { DesktopAnalogClock } from "@/modules/journal/components/desktop-analog-clock";
 import { useAuthActions } from "@/modules/auth/hooks/use-auth";
 
 const NAV_ITEMS = [
@@ -40,8 +43,20 @@ const NAV_ITEMS = [
   {
     href: "/bookmarks",
     label: "Bookmark Saver",
-    shortLabel: "Bookmarks",
+    shortLabel: "Links",
     icon: Bookmark,
+  },
+  {
+    href: "/passwords",
+    label: "Password Archive",
+    shortLabel: "Vault",
+    icon: KeyRound,
+  },
+  {
+    href: "/drawings",
+    label: "Drawing Archive",
+    shortLabel: "Draw",
+    icon: Paintbrush,
   },
   {
     href: "/recycle-bin",
@@ -49,6 +64,13 @@ const NAV_ITEMS = [
     shortLabel: "Trash",
     icon: Trash2,
   },
+];
+
+const MOBILE_BAR_HREFS = [
+  "/dashboard",
+  "/journal",
+  "/sticky-notes",
+  "/drawings",
 ];
 
 export function AppShell({ user, profile, children }) {
@@ -70,15 +92,15 @@ export function AppShell({ user, profile, children }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card/60">
-        <div className="flex h-16 items-center justify-between border-b border-border px-4">
+      {/* Desktop Sidebar (Sticky so clock & user footer stay pinned cleanly) */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-card/60">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
           <Link href="/dashboard" className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/Neon%20SD-Journal%20Emblem.png"
               alt="SD-Journal Emblem"
-              className="h-10 w-10 rounded-xl border border-border/80 bg-black/5 object-cover shadow-xs dark:border-sky-400/40 dark:bg-[#040812]"
+              className="h-10 w-10 rounded-xl border border-border/80 bg-black object-cover shadow-xs dark:border-sky-400/40"
             />
             <span className="text-base font-semibold tracking-tight">
               SD-Journal
@@ -87,30 +109,37 @@ export function AppShell({ user, profile, children }) {
           <ThemeToggle />
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          <nav className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
-        <div className="border-t border-border p-3">
+          {/* PC-Only Analog Clock below all sidebar navigation items (hidden on Recycle Bin) */}
+          {!pathname.startsWith("/recycle-bin") && (
+            <DesktopAnalogClock userId={user?.id} />
+          )}
+        </div>
+
+        <div className="shrink-0 border-t border-border p-3">
           <div className="flex items-center gap-3 rounded-xl bg-muted/50 p-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-foreground">
               {initials}
@@ -218,34 +247,61 @@ export function AppShell({ user, profile, children }) {
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 px-1 py-1.5 backdrop-blur-md lg:hidden">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors",
-                  active
-                    ? "text-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <span
+        <nav className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-border bg-card/95 px-0.5 py-1.5 backdrop-blur-md lg:hidden">
+          {NAV_ITEMS.filter((item) => MOBILE_BAR_HREFS.includes(item.href)).map(
+            (item) => {
+              const Icon = item.icon;
+              const active =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileDrawerOpen(false)}
                   className={cn(
-                    "flex h-7 w-10 items-center justify-center rounded-full transition-colors",
-                    active && "bg-primary text-primary-foreground"
+                    "flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium transition-colors",
+                    active
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span>{item.shortLabel}</span>
-              </Link>
-            );
-          })}
+                  <span
+                    className={cn(
+                      "flex h-7 w-9 items-center justify-center rounded-full transition-colors",
+                      active && "bg-primary text-primary-foreground"
+                    )}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="truncate">{item.shortLabel}</span>
+                </Link>
+              );
+            }
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen((v) => !v)}
+            className={cn(
+              "flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[10px] sm:text-[11px] font-medium transition-colors",
+              mobileDrawerOpen ||
+                !MOBILE_BAR_HREFS.some(
+                  (h) => pathname === h || pathname.startsWith(`${h}/`)
+                )
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+            aria-label="More navigation links"
+          >
+            <span
+              className={cn(
+                "flex h-7 w-9 items-center justify-center rounded-full transition-colors",
+                mobileDrawerOpen && "bg-primary text-primary-foreground"
+              )}
+            >
+              <Menu className="h-4 w-4" />
+            </span>
+            <span className="truncate">More</span>
+          </button>
         </nav>
       </div>
     </div>
