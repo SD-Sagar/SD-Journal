@@ -11,6 +11,7 @@ import {
 import { useMidnightClock } from "@/modules/journal/hooks/use-midnight-clock";
 import { getTodayDateString } from "@/lib/utils/date";
 import { uploadImageToCloudinary } from "@/lib/cloudinary/client";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useDrawings({
   initialDate,
@@ -19,11 +20,19 @@ export function useDrawings({
   initialAssets = [],
 }) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
-  const [pages, setPages] = useState(() =>
-    initialEntry?.pages?.length ? initialEntry.pages : [createBlankDrawingPage()]
+  const [pages, setPages] = useState(() => {
+    const cached = getCachedValue(`drawings:date:${initialDate}`);
+    if (cached?.length) return cached;
+    return initialEntry?.pages?.length
+      ? initialEntry.pages
+      : [createBlankDrawingPage()];
+  });
+  const [entryDates, setEntryDates] = useState(
+    () => getCachedValue("drawings:dates") ?? initialEntryDates
   );
-  const [entryDates, setEntryDates] = useState(initialEntryDates);
-  const [savedAssets, setSavedAssets] = useState(initialAssets);
+  const [savedAssets, setSavedAssets] = useState(
+    () => getCachedValue("drawings:assets") ?? initialAssets
+  );
   const [isLoadingDate, setIsLoadingDate] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [isMutatingMedia, setIsMutatingMedia] = useState(false);
@@ -43,7 +52,16 @@ export function useDrawings({
 
   useEffect(() => {
     pagesRef.current = pages;
-  }, [pages]);
+    setCachedValue(`drawings:date:${selectedDate}`, pages);
+  }, [selectedDate, pages]);
+
+  useEffect(() => {
+    setCachedValue("drawings:dates", entryDates);
+  }, [entryDates]);
+
+  useEffect(() => {
+    setCachedValue("drawings:assets", savedAssets);
+  }, [savedAssets]);
 
   useEffect(() => {
     return () => {
@@ -164,26 +182,46 @@ export function useDrawings({
       if (!nextDate || nextDate === activeDateRef.current) return;
       await flushPendingSave();
 
-      setIsLoadingDate(true);
+      const cached = getCachedValue(`drawings:date:${nextDate}`);
       setSelectedDate(nextDate);
       setMidnightPromptDate(null);
       setSaveState("idle");
 
+      if (cached?.length) {
+        lastSavedSigRef.current = isDrawingEntryEmpty(cached)
+          ? null
+          : JSON.stringify(cached);
+        setPages(cached);
+        setIsLoadingDate(false);
+      } else {
+        setIsLoadingDate(true);
+      }
+
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("date", nextDate);
+        window.history.replaceState({}, "", url.toString());
+      }
+
       try {
         const loaded = await drawingsController.loadDate(nextDate);
+        if (activeDateRef.current !== nextDate || pendingSaveRef.current) {
+          return;
+        }
         const nextPages = loaded?.pages?.length
           ? loaded.pages
           : [createBlankDrawingPage()];
-        lastSavedSigRef.current = loaded ? JSON.stringify(nextPages) : null;
-        setPages(nextPages);
+        const sig = loaded ? JSON.stringify(nextPages) : null;
+        setCachedValue(`drawings:date:${nextDate}`, nextPages);
 
-        if (typeof window !== "undefined") {
-          const url = new URL(window.location.href);
-          url.searchParams.set("date", nextDate);
-          window.history.replaceState({}, "", url.toString());
+        if (!cached || sig !== lastSavedSigRef.current) {
+          lastSavedSigRef.current = sig;
+          setPages(nextPages);
         }
       } catch (err) {
-        toast.error(err.message || "Failed to load drawing date.");
+        if (!cached) {
+          toast.error(err.message || "Failed to load drawing date.");
+        }
       } finally {
         setIsLoadingDate(false);
       }

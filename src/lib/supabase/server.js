@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
@@ -33,3 +34,15 @@ export async function createClient() {
     },
   });
 }
+
+/**
+ * Deduplicates `supabase.auth.getUser()` across Server Components within a
+ * single request (e.g. `(dashboard)/layout.js` + `page.js`).
+ */
+export const getCachedServerContext = cache(async () => {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return { supabase, user };
+});

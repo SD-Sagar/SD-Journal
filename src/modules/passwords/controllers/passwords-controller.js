@@ -85,8 +85,8 @@ export const passwordsController = {
 
   async restoreBackup(validatedData, { strategy }) {
     if (strategy === "replace") {
-      return passwordsService.replaceAllAndRestore(validatedData.records);
+      return passwordsService.replaceAllAndRestore(validatedData);
     }
-    return passwordsService.mergeRestore(validatedData.records);
+    return passwordsService.mergeRestore(validatedData);
   },
 };

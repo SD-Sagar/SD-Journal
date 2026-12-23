@@ -4,15 +4,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { passwordsController } from "@/modules/passwords/controllers/passwords-controller";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function usePasswords(initialEntries = []) {
-  const [entries, setEntries] = useState(initialEntries);
+  const [entries, setEntries] = useState(
+    () => getCachedValue("passwords") ?? initialEntries
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState("active");
   const [sortBy, setSortBy] = useState("updated");
   const [saveState, setSaveState] = useState("idle");
   const debounceTimers = useRef(new Map());
+
+  useEffect(() => {
+    setCachedValue("passwords", entries);
+  }, [entries]);
 
   const refreshEntries = useCallback(async ({ silent = false } = {}) => {
     if (debounceTimers.current.size > 0) return;

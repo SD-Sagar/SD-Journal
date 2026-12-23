@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { DesktopAnalogClock } from "@/modules/journal/components/desktop-analog-clock";
 import { useAuthActions } from "@/modules/auth/hooks/use-auth";
+import { syncCacheOwner } from "@/lib/cache/client-cache";
 
 const NAV_ITEMS = [
   {
@@ -77,6 +78,10 @@ export function AppShell({ user, profile, children }) {
   const pathname = usePathname();
   const { logout, isSubmitting } = useAuthActions();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    syncCacheOwner(user?.id);
+  }, [user?.id]);
 
   const displayName =
     profile?.full_name ||

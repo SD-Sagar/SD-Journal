@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/utils/date";
 import { DrawingWorkspace } from "@/modules/drawings/components/drawing-workspace";
 
@@ -16,10 +16,7 @@ export default async function DrawingsPage({ searchParams }) {
       ? requestedDate
       : getTodayDateString();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
 
   const [entryRes, datesRes, assetsRes] = await Promise.all([
     supabase

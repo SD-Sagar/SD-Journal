@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/utils/date";
 import { JournalWorkspace } from "@/modules/journal/components/journal-workspace";
 
@@ -16,10 +16,7 @@ export default async function JournalPage({ searchParams }) {
       ? requestedDate
       : getTodayDateString();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
 
   const [entryRes, datesRes] = await Promise.all([
     supabase

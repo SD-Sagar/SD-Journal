@@ -4,17 +4,26 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { bookmarksController } from "@/modules/bookmarks/controllers/bookmarks-controller";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useBookmarks({
   initialBookmarks = [],
   initialFolders = [],
 }) {
-  const [bookmarks, setBookmarks] = useState(initialBookmarks);
-  const [folders, setFolders] = useState(initialFolders);
+  const [bookmarks, setBookmarks] = useState(
+    () => getCachedValue("bookmarks")?.bookmarks ?? initialBookmarks
+  );
+  const [folders, setFolders] = useState(
+    () => getCachedValue("bookmarks")?.folders ?? initialFolders
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFolderId, setSelectedFolderId] = useState("all");
   const [selectedTag, setSelectedTag] = useState("all");
   const [sortBy, setSortBy] = useState("newest"); // "newest" | "oldest" | "title" | "favorites"
+
+  useEffect(() => {
+    setCachedValue("bookmarks", { bookmarks, folders });
+  }, [bookmarks, folders]);
 
   const refreshAll = useCallback(async ({ silent = false } = {}) => {
     try {

@@ -4,15 +4,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { stickyNotesController } from "@/modules/sticky-notes/controllers/sticky-notes-controller";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useStickyNotes(initialNotes = []) {
-  const [notes, setNotes] = useState(initialNotes);
+  const [notes, setNotes] = useState(
+    () => getCachedValue("sticky-notes") ?? initialNotes
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState("active"); // "active" | "archived"
   const [sortBy, setSortBy] = useState("updated"); // "updated" | "created" | "title"
   const [saveState, setSaveState] = useState("idle"); // "idle" | "saving" | "saved" | "error"
   const debounceTimers = useRef(new Map());
+
+  useEffect(() => {
+    setCachedValue("sticky-notes", notes);
+  }, [notes]);
 
   const refreshNotes = useCallback(async ({ silent = false } = {}) => {
     if (debounceTimers.current.size > 0) return;

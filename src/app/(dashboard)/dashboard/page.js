@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { DashboardOverview } from "@/modules/dashboard/components/dashboard-overview";
 
 export const dynamic = "force-dynamic";
@@ -8,18 +8,10 @@ export const metadata = {
 };
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user.id)
-    .maybeSingle();
+  const { supabase, user } = await getCachedServerContext();
 
   const [
+    profileRes,
     notesRes,
     notesCountRes,
     journalRes,
@@ -27,6 +19,11 @@ export default async function DashboardPage() {
     bookmarksRes,
     bookmarksCountRes,
   ] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", user.id)
+      .maybeSingle(),
     supabase
       .from("sticky_notes")
       .select("id, title, content, is_pinned, updated_at")
@@ -71,7 +68,7 @@ export default async function DashboardPage() {
   );
 
   const displayName =
-    profile?.full_name ||
+    profileRes.data?.full_name ||
     user?.user_metadata?.full_name ||
     user?.email?.split("@")[0] ||
     "Friend";

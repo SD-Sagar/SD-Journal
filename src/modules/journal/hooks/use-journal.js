@@ -13,6 +13,7 @@ import {
   compactTipTapJson,
   isJournalPayloadEmpty,
 } from "@/modules/journal/utils/storage-optimizer";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useJournal({
   initialDate,
@@ -21,9 +22,17 @@ export function useJournal({
   initialEntryDates = [],
 }) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
-  const [entry, setEntry] = useState(initialEntry);
-  const [attachments, setAttachments] = useState(initialAttachments);
-  const [entryDates, setEntryDates] = useState(initialEntryDates);
+  const [entry, setEntry] = useState(
+    () => getCachedValue(`journal:date:${initialDate}`)?.entry ?? initialEntry
+  );
+  const [attachments, setAttachments] = useState(
+    () =>
+      getCachedValue(`journal:date:${initialDate}`)?.attachments ??
+      initialAttachments
+  );
+  const [entryDates, setEntryDates] = useState(
+    () => getCachedValue("journal:dates") ?? initialEntryDates
+  );
   const [isLoadingDate, setIsLoadingDate] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [saveState, setSaveState] = useState("idle");
@@ -35,16 +44,16 @@ export function useJournal({
   const autosaveTimerRef = useRef(null);
   const pendingDraftRef = useRef(null); // { targetDate, payload }
   const activeDateRef = useRef(initialDate);
-  const entryRef = useRef(initialEntry);
-  const lastLocalSaveAtRef = useRef(initialEntry?.updated_at || null);
+  const entryRef = useRef(entry);
+  const lastLocalSaveAtRef = useRef(entry?.updated_at || null);
   const lastPersistedSigRef = useRef(
-    initialEntry
+    entry
       ? buildJournalWriteSignature({
-          entry_date: initialEntry.entry_date,
-          title: initialEntry.title,
-          mood: initialEntry.mood,
-          content_json: compactTipTapJson(initialEntry.content_json),
-          word_count: initialEntry.word_count,
+          entry_date: entry.entry_date,
+          title: entry.title,
+          mood: entry.mood,
+          content_json: compactTipTapJson(entry.content_json),
+          word_count: entry.word_count,
         })
       : null
   );
@@ -56,6 +65,14 @@ export function useJournal({
   useEffect(() => {
     entryRef.current = entry;
   }, [entry]);
+
+  useEffect(() => {
+    setCachedValue(`journal:date:${selectedDate}`, { entry, attachments });
+  }, [selectedDate, entry, attachments]);
+
+  useEffect(() => {
+    setCachedValue("journal:dates", entryDates);
+  }, [entryDates]);
 
   useEffect(() => {
     return () => {
@@ -279,34 +296,75 @@ export function useJournal({
 
       await flushPendingSave();
 
-      setIsLoadingDate(true);
+      const cached = getCachedValue(`journal:date:${nextDate}`);
       setInitialPageMode(pageMode);
       setSelectedDate(nextDate);
       setMidnightPromptDate(null);
       setSaveState("idle");
 
+      if (cached) {
+        lastLocalSaveAtRef.current = cached.entry?.updated_at || null;
+        lastPersistedSigRef.current = cached.entry
+          ? buildJournalWriteSignature({
+              entry_date: cached.entry.entry_date,
+              title: cached.entry.title,
+              mood: cached.entry.mood,
+              content_json: compactTipTapJson(cached.entry.content_json),
+              word_count: cached.entry.word_count,
+            })
+          : null;
+        setEntry(cached.entry || null);
+        setAttachments(cached.attachments || []);
+        setIsLoadingDate(false);
+      } else {
+        setIsLoadingDate(true);
+      }
+
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("date", nextDate);
+        window.history.replaceState({}, "", url.toString());
+      }
+
       try {
         const { entry: loadedEntry, attachments: loadedAtts } =
           await journalController.loadDate(nextDate);
-        lastLocalSaveAtRef.current = loadedEntry?.updated_at || null;
-        lastPersistedSigRef.current = loadedEntry
-          ? buildJournalWriteSignature({
-              entry_date: loadedEntry.entry_date,
-              title: loadedEntry.title,
-              mood: loadedEntry.mood,
-              content_json: compactTipTapJson(loadedEntry.content_json),
-              word_count: loadedEntry.word_count,
-            })
-          : null;
-        setEntry(loadedEntry);
-        setAttachments(loadedAtts || []);
-        if (typeof window !== "undefined") {
-          const url = new URL(window.location.href);
-          url.searchParams.set("date", nextDate);
-          window.history.replaceState({}, "", url.toString());
+        if (activeDateRef.current !== nextDate || pendingDraftRef.current) {
+          return;
+        }
+        setCachedValue(`journal:date:${nextDate}`, {
+          entry: loadedEntry,
+          attachments: loadedAtts || [],
+        });
+
+        const prevUpdated = entryRef.current?.updated_at || null;
+        const nextUpdated = loadedEntry?.updated_at || null;
+        const hasRemoteDiff =
+          !cached ||
+          nextUpdated !== prevUpdated ||
+          (loadedAtts?.length || 0) !== (cached.attachments?.length || 0);
+
+        if (hasRemoteDiff) {
+          lastLocalSaveAtRef.current = nextUpdated;
+          lastPersistedSigRef.current = loadedEntry
+            ? buildJournalWriteSignature({
+                entry_date: loadedEntry.entry_date,
+                title: loadedEntry.title,
+                mood: loadedEntry.mood,
+                content_json: compactTipTapJson(loadedEntry.content_json),
+                word_count: loadedEntry.word_count,
+              })
+            : null;
+          setEntry(loadedEntry);
+          setAttachments(loadedAtts || []);
+          if (cached && nextUpdated !== prevUpdated) {
+            setRemoteSyncVersion((v) => v + 1);
+          }
         }
       } catch (err) {
-        toast.error(err.message || "Failed to load diary entry.");
+        if (!cached) {
+          toast.error(err.message || "Failed to load diary entry.");
+        }
       } finally {
         setIsLoadingDate(false);
       }

@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
+import { passwordsServerService } from "@/modules/passwords/services/passwords-server-service";
 import { PasswordsWorkspace } from "@/modules/passwords/components/passwords-workspace";
 
 export const dynamic = "force-dynamic";
@@ -8,18 +9,8 @@ export const metadata = {
 };
 
 export default async function PasswordsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
+  const entries = await passwordsServerService.listEntries(supabase, user.id);
 
-  const { data: entries } = await supabase
-    .from("password_archive")
-    .select("*")
-    .eq("user_id", user.id)
-    .is("deleted_at", null)
-    .order("is_pinned", { ascending: false })
-    .order("updated_at", { ascending: false });
-
-  return <PasswordsWorkspace initialEntries={entries || []} />;
+  return <PasswordsWorkspace initialEntries={entries} />;
 }

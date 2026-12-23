@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { BookmarksWorkspace } from "@/modules/bookmarks/components/bookmarks-workspace";
 
 export const dynamic = "force-dynamic";
@@ -8,10 +8,7 @@ export const metadata = {
 };
 
 export default async function BookmarksPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
 
   const [bmRes, folderRes, tagRes, linkRes] = await Promise.all([
     supabase

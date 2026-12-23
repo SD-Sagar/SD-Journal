@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { authController } from "@/modules/auth/controllers/auth-controller";
+import { clearClientCache } from "@/lib/cache/client-cache";
 
 export function useAuthActions() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export function useAuthActions() {
       return result;
     }
 
+    clearClientCache();
     toast.success("Welcome back to SD-Journal");
     router.push(redirectTo);
     router.refresh();
@@ -55,6 +57,7 @@ export function useAuthActions() {
       return;
     }
 
+    clearClientCache();
     toast.success("Signed out");
     router.push("/login");
     router.refresh();

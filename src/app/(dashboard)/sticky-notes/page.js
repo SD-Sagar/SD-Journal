@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { StickyNotesWorkspace } from "@/modules/sticky-notes/components/sticky-notes-workspace";
 
 export const dynamic = "force-dynamic";
@@ -8,10 +8,7 @@ export const metadata = {
 };
 
 export default async function StickyNotesPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
 
   const { data: notes } = await supabase
     .from("sticky_notes")

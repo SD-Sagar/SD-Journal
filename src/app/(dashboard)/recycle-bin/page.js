@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getCachedServerContext } from "@/lib/supabase/server";
 import { RecycleBinWorkspace } from "@/modules/recycle-bin/components/recycle-bin-workspace";
 import { getRecycleCutoffIso } from "@/modules/recycle-bin/services/recycle-bin-service";
 
@@ -9,10 +9,7 @@ export const metadata = {
 };
 
 export default async function RecycleBinPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { supabase, user } = await getCachedServerContext();
 
   const cutoffIso = getRecycleCutoffIso();
 

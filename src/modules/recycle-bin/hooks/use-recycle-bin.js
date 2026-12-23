@@ -1,13 +1,20 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { recycleBinController } from "@/modules/recycle-bin/controllers/recycle-bin-controller";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useRecycleBin(initialItems = []) {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState(
+    () => getCachedValue("recycle-bin") ?? initialItems
+  );
   const [filterKind, setFilterKind] = useState("all"); // "all" | "note" | "bookmark" | "folder"
   const [isMutating, setIsMutating] = useState(false);
+
+  useEffect(() => {
+    setCachedValue("recycle-bin", items);
+  }, [items]);
 
   const refresh = useCallback(async () => {
     try {
@@ -16,6 +23,19 @@ export function useRecycleBin(initialItems = []) {
     } catch (err) {
       toast.error(err.message || "Failed to refresh Recycle Bin.");
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    recycleBinController
+      .loadTrashed()
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const restoreItem = useCallback(async (item) => {
