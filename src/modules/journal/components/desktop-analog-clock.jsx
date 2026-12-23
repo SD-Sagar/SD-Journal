@@ -379,20 +379,20 @@ function AnalogClockFace({ clockStyle, hourDeg, minDeg, secDeg, hour24Deg }) {
               className="fill-muted-foreground/60 dark:fill-sky-300/60"
             />
             <line
-              x1="88"
-              y1="28"
-              x2="93"
-              y2="25"
-              strokeWidth="2.6"
+              x1="85"
+              y1="30"
+              x2="88.5"
+              y2="27.5"
+              strokeWidth="2.2"
               strokeLinecap="round"
               className="stroke-amber-600/80 dark:stroke-sky-400/80"
             />
             <line
-              x1="88"
-              y1="72"
-              x2="93"
-              y2="75"
-              strokeWidth="2.6"
+              x1="85"
+              y1="70"
+              x2="88.5"
+              y2="72.5"
+              strokeWidth="2.2"
               strokeLinecap="round"
               className="stroke-muted-foreground/70 dark:stroke-sky-300/70"
             />
