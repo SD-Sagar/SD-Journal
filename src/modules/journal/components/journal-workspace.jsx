@@ -77,7 +77,7 @@ export function JournalWorkspace({
     setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
     try {
       await journalService.toggleSpecial(entry.id, next);
-      await reloadCurrentDate();
+      await onReloadCurrentDate?.();
     } catch {
       setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
     }
@@ -162,6 +162,8 @@ export function JournalWorkspace({
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
+        entry={entry}
+        onReloadCurrentDate={reloadCurrentDate}
         onSelectDate={(d) => switchDate(d)}
       />
 
@@ -201,6 +203,8 @@ export function JournalWorkspace({
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
+        entry={entry}
+        onReloadCurrentDate={reloadCurrentDate}
         onSelectDate={(d) => switchDate(d)}
       />
 
@@ -232,6 +236,8 @@ function DateNavigationBar({
   isToday,
   isLoadingDate,
   entryDates,
+  entry,
+  onReloadCurrentDate,
   onSelectDate,
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -245,7 +251,7 @@ function DateNavigationBar({
     setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
     try {
       await journalService.toggleSpecial(entry.id, next);
-      await reloadCurrentDate();
+      await onReloadCurrentDate?.();
     } catch {
       setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
     }
