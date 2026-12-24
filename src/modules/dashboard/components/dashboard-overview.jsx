@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatDiaryHeading, formatRelativeTime } from "@/lib/utils/date";
 import { getDomainFromUrl, isSafeExternalUrl } from "@/lib/utils/url";
+import { OverviewJournalSearchButton } from "@/modules/journal/components/overview-journal-search-button";
 
 export function DashboardOverview({
   displayName,
@@ -60,6 +61,7 @@ export function DashboardOverview({
               Write Today&apos;s Entry
             </Link>
           </Button>
+          <OverviewJournalSearchButton entries={journalEntries} />
           <Button variant="outline" asChild>
             <Link href="/sticky-notes">
               <StickyNote className="h-4 w-4" />

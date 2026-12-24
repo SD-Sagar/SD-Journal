@@ -1,0 +1,256 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { Calendar, Search, Star, X } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils/cn";
+
+function scoreEntry(entry, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return 1;
+
+  const title = (entry.title || "").toLowerCase();
+  const date = (entry.entry_date || "").toLowerCase();
+  const mood = (entry.mood || "").toLowerCase();
+
+  let score = 0;
+
+  if (title === q) score += 120;
+  else if (title.startsWith(q)) score += 80;
+  else if (title.includes(q)) score += 50;
+
+  if (date === q) score += 100;
+  else if (date.includes(q)) score += 45;
+
+  if (mood.includes(q)) score += 20;
+
+  const words = q.split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    let matched = 0;
+    for (const w of words) {
+      if (title.includes(w) || date.includes(w) || mood.includes(w)) {
+        matched += 1;
+      }
+    }
+    if (matched === words.length) score += 40;
+    else if (matched > 0) score += Math.round((matched / words.length) * 30);
+  }
+
+  return score;
+}
+
+export function JournalSearchDialog({
+  open,
+  onOpenChange,
+  entries = [],
+  onSelectDate,
+}) {
+  const [tab, setTab] = useState("all"); // "all" | "special"
+  const [query, setQuery] = useState("");
+  const [moodFilter, setMoodFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState("");
+
+  const availableMoods = useMemo(() => {
+    const set = new Set();
+    for (const e of entries) {
+      if (e.mood) set.add(e.mood);
+    }
+    return Array.from(set).sort();
+  }, [entries]);
+
+  const specialCount = useMemo(
+    () => entries.filter((e) => e.is_special).length,
+    [entries]
+  );
+
+  const filteredEntries = useMemo(() => {
+    const list = entries.filter((e) => {
+      if (tab === "special" && !e.is_special) return false;
+      if (moodFilter !== "all" && (e.mood || "") !== moodFilter) return false;
+      if (dateFilter && e.entry_date !== dateFilter) return false;
+      return true;
+    });
+
+    const q = query.trim();
+    if (!q) {
+      return list;
+    }
+
+    return list
+      .map((entry) => ({ entry, score: scoreEntry(entry, q) }))
+      .filter((item) => item.score > 0)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return (b.entry.entry_date || "").localeCompare(a.entry.entry_date || "");
+      })
+      .map((item) => item.entry);
+  }, [entries, tab, moodFilter, dateFilter, query]);
+
+  const handleSelect = (entryDate) => {
+    onSelectDate?.(entryDate);
+    onOpenChange(false);
+  };
+
+  const clearFilters = () => {
+    setQuery("");
+    setMoodFilter("all");
+    setDateFilter("");
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[85vh] w-[calc(100vw-1.5rem)] max-w-2xl flex-col gap-3 p-4 sm:p-6">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
+            <Search className="h-4 w-4 text-primary" />
+            Search Journal &amp; Special Days
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Tabs: All vs Special */}
+        <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
+          <button
+            type="button"
+            onClick={() => setTab("all")}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+              tab === "all"
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted/60 text-muted-foreground hover:bg-muted"
+            )}
+          >
+            All Entries ({entries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("special")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+              tab === "special"
+                ? "bg-amber-500 text-white"
+                : "bg-muted/60 text-muted-foreground hover:bg-muted"
+            )}
+          >
+            <Star className="h-3.5 w-3.5 fill-current" />
+            Special ({specialCount})
+          </button>
+        </div>
+
+        {/* Filter Controls */}
+        <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-12">
+          <div className="relative sm:col-span-6">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search title, date, or mood..."
+              className="pl-8 text-sm"
+              autoFocus
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <select
+              value={moodFilter}
+              onChange={(e) => setMoodFilter(e.target.value)}
+              aria-label="Filter by mood"
+              className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring sm:text-sm"
+            >
+              <option value="all">All Moods</option>
+              {availableMoods.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:col-span-3">
+            <div className="relative flex-1">
+              <Input
+                type="date"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                aria-label="Filter by date"
+                className="text-xs sm:text-sm"
+              />
+            </div>
+            {(query || moodFilter !== "all" || dateFilter) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={clearFilters}
+                title="Clear filters"
+                aria-label="Clear filters"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Results List */}
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+          {filteredEntries.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+              <p>No matching journal entries found.</p>
+              {(query || moodFilter !== "all" || dateFilter) && (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={clearFilters}
+                  className="mt-1"
+                >
+                  Reset filters
+                </Button>
+              )}
+            </div>
+          ) : (
+            filteredEntries.map((entry) => (
+              <button
+                key={entry.id || entry.entry_date}
+                type="button"
+                onClick={() => handleSelect(entry.entry_date)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/60 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/60"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {entry.is_special && (
+                      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500" />
+                    )}
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {entry.title?.trim() || "Untitled Entry"}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3 w-3" />
+                      {entry.entry_date}
+                    </span>
+                    {entry.mood && (
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px]">
+                        {entry.mood}
+                      </span>
+                    )}
+                    {typeof entry.word_count === "number" && (
+                      <span>{entry.word_count} words</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

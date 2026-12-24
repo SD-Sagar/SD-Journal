@@ -15,7 +15,7 @@ export const journalService = {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("journal_entries")
-      .select("id, entry_date, title, mood, word_count")
+      .select("id, entry_date, title, mood, word_count, is_special")
       .order("entry_date", { ascending: false });
 
     if (error) throw new Error(error.message);
@@ -44,7 +44,7 @@ export const journalService = {
     return { entry, attachments: attachments || [] };
   },
 
-  async upsertEntry({ entry_date, title, content_json, content_text, mood, word_count }) {
+  async upsertEntry({ entry_date, title, content_json, content_text, mood, word_count, is_special }) {
     const supabase = createClient();
     const {
       data: { user },
@@ -54,20 +54,35 @@ export const journalService = {
     const compactedJson = compactTipTapJson(content_json || EMPTY_JOURNAL_DOC);
     const previewText = buildJournalPreviewText(content_text, 200);
 
+    const payload = {
+      user_id: user.id,
+      entry_date,
+      title: title || "",
+      content_json: compactedJson,
+      content_text: previewText,
+      mood: mood || null,
+      word_count: word_count || 0,
+    };
+    if (typeof is_special === "boolean") {
+      payload.is_special = is_special;
+    }
+
     const { data, error } = await supabase
       .from("journal_entries")
-      .upsert(
-        {
-          user_id: user.id,
-          entry_date,
-          title: title || "",
-          content_json: compactedJson,
-          content_text: previewText,
-          mood: mood || null,
-          word_count: word_count || 0,
-        },
-        { onConflict: "user_id,entry_date" }
-      )
+      .upsert(payload, { onConflict: "user_id,entry_date" })
+      .select("*")
+      .single();
+
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async toggleSpecial(entryId, isSpecial) {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("journal_entries")
+      .update({ is_special: isSpecial })
+      .eq("id", entryId)
       .select("*")
       .single();
 

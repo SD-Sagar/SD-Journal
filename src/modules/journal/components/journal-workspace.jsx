@@ -7,15 +7,19 @@ import {
   Clock,
   FileJson,
   RefreshCw,
+  Search,
   Sparkles,
+  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ExportRestoreDialog } from "@/components/shared/export-restore-dialog";
 import { DiaryCalendarPopover } from "@/modules/journal/components/diary-calendar-popover";
 import { JournalBookEditor } from "@/modules/journal/components/journal-book-editor";
+import { JournalSearchDialog } from "@/modules/journal/components/journal-search-dialog";
 import { useJournal } from "@/modules/journal/hooks/use-journal";
 import { journalController } from "@/modules/journal/controllers/journal-controller";
+import { journalService } from "@/modules/journal/services/journal-service";
 import { addDaysToDateString, formatDiaryHeading } from "@/lib/utils/date";
 
 export function JournalWorkspace({
@@ -61,6 +65,23 @@ export function JournalWorkspace({
   const [backupOpen, setBackupOpen] = useState(false);
   const [restoreVersion, setRestoreVersion] = useState(0);
   const isToday = selectedDate === todayDate;
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [specialOverride, setSpecialOverride] = useState({});
+  const isSpecial =
+    specialOverride[selectedDate] ?? Boolean(entry?.is_special);
+
+  const handleToggleSpecial = async () => {
+    if (!entry?.id) return;
+    const next = !isSpecial;
+    setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
+    try {
+      await journalService.toggleSpecial(entry.id, next);
+      await reloadCurrentDate();
+    } catch {
+      setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
+    }
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -213,6 +234,23 @@ function DateNavigationBar({
   entryDates,
   onSelectDate,
 }) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [specialOverride, setSpecialOverride] = useState({});
+  const isSpecial =
+    specialOverride[selectedDate] ?? Boolean(entry?.is_special);
+
+  const handleToggleSpecial = async () => {
+    if (!entry?.id) return;
+    const next = !isSpecial;
+    setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
+    try {
+      await journalService.toggleSpecial(entry.id, next);
+      await reloadCurrentDate();
+    } catch {
+      setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
+    }
+  };
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-2.5 py-2 shadow-xs sm:px-3 sm:py-2.5">
       <div className="flex items-center gap-1">
@@ -252,12 +290,41 @@ function DateNavigationBar({
             Today
           </Button>
         )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setSearchOpen(true)}
+          title="Search entries & special days"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Search</span>
+        </Button>
+        {entry?.id && (
+          <Button
+            variant={isSpecial ? "default" : "outline"}
+            size="sm"
+            onClick={handleToggleSpecial}
+            title={isSpecial ? "Remove from Special Days" : "Mark as Special Day"}
+            className={isSpecial ? "bg-amber-500 text-white hover:bg-amber-600" : ""}
+          >
+            <Star className={`h-3.5 w-3.5 ${isSpecial ? "fill-current" : ""}`} />
+            <span className="hidden sm:inline">
+              {isSpecial ? "Special" : "Mark Special"}
+            </span>
+          </Button>
+        )}
         <DiaryCalendarPopover
           selectedDate={selectedDate}
           entryDates={entryDates}
           onSelectDate={onSelectDate}
         />
       </div>
+      <JournalSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        entries={entryDates}
+        onSelectDate={onSelectDate}
+      />
     </div>
   );
 }
