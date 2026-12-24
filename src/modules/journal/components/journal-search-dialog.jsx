@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Calendar, Search, Star, X } from "lucide-react";
+import { BookOpen, Calendar, Paintbrush, Search, Star, X } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -12,13 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils/cn";
 
-function scoreEntry(entry, query) {
+function scoreEntry(item, query) {
   const q = query.trim().toLowerCase();
   if (!q) return 1;
 
-  const title = (entry.title || "").toLowerCase();
-  const date = (entry.entry_date || "").toLowerCase();
-  const mood = (entry.mood || "").toLowerCase();
+  const title = (item.title || "").toLowerCase();
+  const date = (item.entry_date || "").toLowerCase();
+  const mood = (item.mood || "").toLowerCase();
+  const kind = item.kind;
 
   let score = 0;
 
@@ -30,12 +31,18 @@ function scoreEntry(entry, query) {
   else if (date.includes(q)) score += 45;
 
   if (mood.includes(q)) score += 20;
+  if (kind.includes(q)) score += 15;
 
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length > 1) {
     let matched = 0;
     for (const w of words) {
-      if (title.includes(w) || date.includes(w) || mood.includes(w)) {
+      if (
+        title.includes(w) ||
+        date.includes(w) ||
+        mood.includes(w) ||
+        kind.includes(w)
+      ) {
         matched += 1;
       }
     }
@@ -50,12 +57,32 @@ export function JournalSearchDialog({
   open,
   onOpenChange,
   entries = [],
+  drawings = [],
   onSelectDate,
+  onSelectItem,
 }) {
   const [tab, setTab] = useState("all"); // "all" | "special"
+  const [typeFilter, setTypeFilter] = useState("all"); // "all" | "journal" | "drawing"
   const [query, setQuery] = useState("");
   const [moodFilter, setMoodFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
+
+  const allItems = useMemo(() => {
+    const jItems = entries.map((e) => ({
+      ...e,
+      kind: "journal",
+      displayTitle: e.title?.trim() || "Untitled Entry",
+    }));
+    const dItems = drawings.map((d) => ({
+      ...d,
+      kind: "drawing",
+      title: `Drawing (${d.page_count || 1} page${(d.page_count || 1) > 1 ? "s" : ""})`,
+      displayTitle: `Drawing — ${d.entry_date}`,
+    }));
+    return [...jItems, ...dItems].sort((a, b) =>
+      (b.entry_date || "").localeCompare(a.entry_date || "")
+    );
+  }, [entries, drawings]);
 
   const availableMoods = useMemo(() => {
     const set = new Set();
@@ -66,13 +93,14 @@ export function JournalSearchDialog({
   }, [entries]);
 
   const specialCount = useMemo(
-    () => entries.filter((e) => e.is_special).length,
-    [entries]
+    () => allItems.filter((e) => e.is_special).length,
+    [allItems]
   );
 
-  const filteredEntries = useMemo(() => {
-    const list = entries.filter((e) => {
+  const filteredItems = useMemo(() => {
+    const list = allItems.filter((e) => {
       if (tab === "special" && !e.is_special) return false;
+      if (typeFilter !== "all" && e.kind !== typeFilter) return false;
       if (moodFilter !== "all" && (e.mood || "") !== moodFilter) return false;
       if (dateFilter && e.entry_date !== dateFilter) return false;
       return true;
@@ -84,17 +112,21 @@ export function JournalSearchDialog({
     }
 
     return list
-      .map((entry) => ({ entry, score: scoreEntry(entry, q) }))
-      .filter((item) => item.score > 0)
+      .map((item) => ({ item, score: scoreEntry(item, q) }))
+      .filter((x) => x.score > 0)
       .sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
-        return (b.entry.entry_date || "").localeCompare(a.entry.entry_date || "");
+        return (b.item.entry_date || "").localeCompare(a.item.entry_date || "");
       })
-      .map((item) => item.entry);
-  }, [entries, tab, moodFilter, dateFilter, query]);
+      .map((x) => x.item);
+  }, [allItems, tab, typeFilter, moodFilter, dateFilter, query]);
 
-  const handleSelect = (entryDate) => {
-    onSelectDate?.(entryDate);
+  const handleSelect = (item) => {
+    if (onSelectItem) {
+      onSelectItem(item);
+    } else {
+      onSelectDate?.(item.entry_date);
+    }
     onOpenChange(false);
   };
 
@@ -102,7 +134,10 @@ export function JournalSearchDialog({
     setQuery("");
     setMoodFilter("all");
     setDateFilter("");
+    setTypeFilter("all");
   };
+
+  const hasDrawings = drawings.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -110,37 +145,59 @@ export function JournalSearchDialog({
         <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             <Search className="h-4 w-4 text-primary" />
-            Search Journal &amp; Special Days
+            Search Entries &amp; Special Days
           </DialogTitle>
         </DialogHeader>
 
         {/* Tabs: All vs Special */}
-        <div className="flex shrink-0 items-center gap-2 border-b border-border pb-2">
-          <button
-            type="button"
-            onClick={() => setTab("all")}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
-              tab === "all"
-                ? "bg-primary text-primary-foreground"
-                : "bg-muted/60 text-muted-foreground hover:bg-muted"
-            )}
-          >
-            All Entries ({entries.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("special")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
-              tab === "special"
-                ? "bg-amber-500 text-white"
-                : "bg-muted/60 text-muted-foreground hover:bg-muted"
-            )}
-          >
-            <Star className="h-3.5 w-3.5 fill-current" />
-            Special ({specialCount})
-          </button>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("all")}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+                tab === "all"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
+              )}
+            >
+              All ({allItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("special")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+                tab === "special"
+                  ? "bg-amber-500 text-white"
+                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
+              )}
+            >
+              <Star className="h-3.5 w-3.5 fill-current" />
+              Special ({specialCount})
+            </button>
+          </div>
+
+          {hasDrawings && (
+            <div className="flex items-center gap-1">
+              {["all", "journal", "drawing"].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTypeFilter(t)}
+                  className={cn(
+                    "rounded-md px-2 py-1 text-xs font-medium capitalize transition-colors",
+                    typeFilter === t
+                      ? "bg-secondary text-secondary-foreground"
+                      : "text-muted-foreground hover:bg-muted/60"
+                  )}
+                >
+                  {t === "all" ? "All Types" : `${t}s`}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Filter Controls */}
@@ -182,7 +239,7 @@ export function JournalSearchDialog({
                 className="text-xs sm:text-sm"
               />
             </div>
-            {(query || moodFilter !== "all" || dateFilter) && (
+            {(query || moodFilter !== "all" || dateFilter || typeFilter !== "all") && (
               <Button
                 type="button"
                 variant="ghost"
@@ -199,10 +256,10 @@ export function JournalSearchDialog({
 
         {/* Results List */}
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
-          {filteredEntries.length === 0 ? (
+          {filteredItems.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-              <p>No matching journal entries found.</p>
-              {(query || moodFilter !== "all" || dateFilter) && (
+              <p>No matching entries found.</p>
+              {(query || moodFilter !== "all" || dateFilter || typeFilter !== "all") && (
                 <Button
                   type="button"
                   variant="link"
@@ -215,34 +272,45 @@ export function JournalSearchDialog({
               )}
             </div>
           ) : (
-            filteredEntries.map((entry) => (
+            filteredItems.map((item) => (
               <button
-                key={entry.id || entry.entry_date}
+                key={`${item.kind}-${item.id || item.entry_date}`}
                 type="button"
-                onClick={() => handleSelect(entry.entry_date)}
+                onClick={() => handleSelect(item)}
                 className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/60 px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-muted/60"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    {entry.is_special && (
+                    {item.is_special && (
                       <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500" />
                     )}
                     <span className="truncate text-sm font-medium text-foreground">
-                      {entry.title?.trim() || "Untitled Entry"}
+                      {item.displayTitle}
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {item.kind === "drawing" ? (
+                        <Paintbrush className="h-2.5 w-2.5" />
+                      ) : (
+                        <BookOpen className="h-2.5 w-2.5" />
+                      )}
+                      {item.kind === "drawing" ? "Drawing" : "Journal"}
                     </span>
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="h-3 w-3" />
-                      {entry.entry_date}
+                      {item.entry_date}
                     </span>
-                    {entry.mood && (
+                    {item.mood && (
                       <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px]">
-                        {entry.mood}
+                        {item.mood}
                       </span>
                     )}
-                    {typeof entry.word_count === "number" && (
-                      <span>{entry.word_count} words</span>
+                    {item.kind === "journal" && typeof item.word_count === "number" && (
+                      <span>{item.word_count} words</span>
+                    )}
+                    {item.kind === "drawing" && typeof item.element_count === "number" && (
+                      <span>{item.element_count} strokes</span>
                     )}
                   </div>
                 </div>

@@ -6,7 +6,7 @@ export const drawingsService = {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("drawing_entries")
-      .select("id, entry_date, page_count, element_count, updated_at")
+      .select("id, entry_date, page_count, element_count, is_special, updated_at")
       .order("entry_date", { ascending: false });
 
     if (error) throw new Error(error.message);
@@ -65,6 +65,19 @@ export const drawingsService = {
 
     if (error) throw new Error(error.message);
     return { deleted: false, entry: data };
+  },
+
+  async toggleSpecial(entryId, isSpecial) {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("drawing_entries")
+      .update({ is_special: isSpecial })
+      .eq("id", entryId)
+      .select("*")
+      .single();
+
+    if (error) throw new Error(error.message);
+    return data;
   },
 
   async listSavedAssets() {
