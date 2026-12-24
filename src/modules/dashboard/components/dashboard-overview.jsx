@@ -185,11 +185,22 @@ export function DashboardOverview({
               Board <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </CardHeader>
-          <CardContent className="flex-1 space-y-3">
+          <CardContent className="flex flex-1 flex-col space-y-3">
             {notes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No sticky notes yet. Capture a quick thought!
-              </p>
+              <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <StickyNote className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-medium text-foreground">
+                  No sticky notes yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Capture a quick thought, reminder, or idea.
+                </p>
+                <Button asChild size="sm" variant="outline" className="mt-4">
+                  <Link href="/sticky-notes">+ New Sticky Note</Link>
+                </Button>
+              </div>
             ) : (
               notes.map((note) => (
                 <Link
