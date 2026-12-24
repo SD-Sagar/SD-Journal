@@ -1,16 +1,19 @@
 import { createClient } from "@/lib/supabase/client";
 import { isDrawingEntryEmpty } from "@/modules/drawings/utils/drawing-engine";
+import { summarizeDrawingEntryForSearch } from "@/modules/journal/utils/search-indexer";
 
 export const drawingsService = {
   async listEntryDates() {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("drawing_entries")
-      .select("id, entry_date, page_count, element_count, is_special, updated_at")
+      .select(
+        "id, entry_date, page_count, element_count, is_special, updated_at, pages"
+      )
       .order("entry_date", { ascending: false });
 
     if (error) throw new Error(error.message);
-    return data || [];
+    return (data || []).map(summarizeDrawingEntryForSearch);
   },
 
   async getEntryByDate(entryDate) {

@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { drawingsController } from "@/modules/drawings/controllers/drawings-controller";
+import { drawingsService } from "@/modules/drawings/services/drawings-service";
 import {
   createBlankDrawingPage,
   isDrawingEntryEmpty,
 } from "@/modules/drawings/utils/drawing-engine";
+import { summarizeDrawingEntryForSearch } from "@/modules/journal/utils/search-indexer";
 import { useMidnightClock } from "@/modules/journal/hooks/use-midnight-clock";
 import { getTodayDateString } from "@/lib/utils/date";
 import { uploadImageToCloudinary } from "@/lib/cloudinary/client";
@@ -20,6 +22,17 @@ export function useDrawings({
   initialAssets = [],
 }) {
   const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [entryMeta, setEntryMeta] = useState(() => {
+    const cachedMeta = getCachedValue(`drawings:meta:${initialDate}`);
+    if (cachedMeta !== undefined) return cachedMeta;
+    return initialEntry
+      ? {
+          id: initialEntry.id,
+          entry_date: initialEntry.entry_date,
+          is_special: Boolean(initialEntry.is_special),
+        }
+      : null;
+  });
   const [pages, setPages] = useState(() => {
     const cached = getCachedValue(`drawings:date:${initialDate}`);
     if (cached?.length) return cached;
@@ -41,6 +54,7 @@ export function useDrawings({
   const autosaveTimerRef = useRef(null);
   const pendingSaveRef = useRef(null); // { targetDate, pages }
   const activeDateRef = useRef(initialDate);
+  const entryMetaRef = useRef(entryMeta);
   const pagesRef = useRef(pages);
   const lastSavedSigRef = useRef(
     initialEntry?.pages ? JSON.stringify(initialEntry.pages) : null
@@ -49,6 +63,11 @@ export function useDrawings({
   useEffect(() => {
     activeDateRef.current = selectedDate;
   }, [selectedDate]);
+
+  useEffect(() => {
+    entryMetaRef.current = entryMeta;
+    setCachedValue(`drawings:meta:${selectedDate}`, entryMeta);
+  }, [selectedDate, entryMeta]);
 
   useEffect(() => {
     pagesRef.current = pages;
@@ -85,16 +104,23 @@ export function useDrawings({
       lastSavedSigRef.current = res.deleted ? null : sig;
 
       if (res.deleted) {
+        if (activeDateRef.current === targetDate) {
+          setEntryMeta(null);
+        }
+        setCachedValue(`drawings:meta:${targetDate}`, null);
         setEntryDates((prev) => prev.filter((d) => d.entry_date !== targetDate));
         setSaveState("idle");
       } else if (res.entry) {
-        const summary = {
+        const nextMeta = {
           id: res.entry.id,
           entry_date: res.entry.entry_date,
-          page_count: res.entry.page_count,
-          element_count: res.entry.element_count,
-          updated_at: res.entry.updated_at,
+          is_special: Boolean(res.entry.is_special),
         };
+        if (activeDateRef.current === targetDate) {
+          setEntryMeta(nextMeta);
+        }
+        setCachedValue(`drawings:meta:${targetDate}`, nextMeta);
+        const summary = summarizeDrawingEntryForSearch(res.entry);
         setEntryDates((prev) => {
           const exists = prev.some((d) => d.entry_date === summary.entry_date);
           return exists
@@ -164,6 +190,14 @@ export function useDrawings({
       const targetDate = activeDateRef.current;
       const loaded = await drawingsController.loadDate(targetDate);
       if (activeDateRef.current !== targetDate || pendingSaveRef.current) return;
+      const nextMeta = loaded
+        ? {
+            id: loaded.id,
+            entry_date: loaded.entry_date,
+            is_special: Boolean(loaded.is_special),
+          }
+        : null;
+      setEntryMeta(nextMeta);
       const nextPages = loaded?.pages?.length
         ? loaded.pages
         : [createBlankDrawingPage()];
@@ -183,9 +217,16 @@ export function useDrawings({
       await flushPendingSave();
 
       const cached = getCachedValue(`drawings:date:${nextDate}`);
+      const cachedMeta = getCachedValue(`drawings:meta:${nextDate}`);
       setSelectedDate(nextDate);
       setMidnightPromptDate(null);
       setSaveState("idle");
+
+      if (cachedMeta !== undefined) {
+        setEntryMeta(cachedMeta);
+      } else {
+        setEntryMeta(null);
+      }
 
       if (cached?.length) {
         lastSavedSigRef.current = isDrawingEntryEmpty(cached)
@@ -208,6 +249,16 @@ export function useDrawings({
         if (activeDateRef.current !== nextDate || pendingSaveRef.current) {
           return;
         }
+        const nextMeta = loaded
+          ? {
+              id: loaded.id,
+              entry_date: loaded.entry_date,
+              is_special: Boolean(loaded.is_special),
+            }
+          : null;
+        setEntryMeta(nextMeta);
+        setCachedValue(`drawings:meta:${nextDate}`, nextMeta);
+
         const nextPages = loaded?.pages?.length
           ? loaded.pages
           : [createBlankDrawingPage()];
@@ -409,11 +460,71 @@ export function useDrawings({
     return { previousWrittenDate: prev, nextWrittenDate: next };
   }, [entryDates, selectedDate]);
 
+  const toggleSpecial = useCallback(async () => {
+    await flushPendingSave();
+    const current = entryMetaRef.current;
+    if (!current?.id) {
+      toast.info("Draw or add a title first before marking this day as Special.");
+      return;
+    }
+
+    const targetDate = current.entry_date;
+    const nextSpecial = !current.is_special;
+
+    setEntryMeta((prev) =>
+      prev && prev.id === current.id
+        ? { ...prev, is_special: nextSpecial }
+        : prev
+    );
+    setEntryDates((prev) =>
+      prev.map((d) =>
+        d.entry_date === targetDate ? { ...d, is_special: nextSpecial } : d
+      )
+    );
+
+    try {
+      const updated = await drawingsService.toggleSpecial(current.id, nextSpecial);
+      if (activeDateRef.current === targetDate) {
+        setEntryMeta({
+          id: updated.id,
+          entry_date: updated.entry_date,
+          is_special: Boolean(updated.is_special),
+        });
+      }
+      setEntryDates((prev) =>
+        prev.map((d) =>
+          d.entry_date === targetDate
+            ? { ...d, is_special: Boolean(updated.is_special) }
+            : d
+        )
+      );
+      toast.success(
+        updated.is_special
+          ? "Marked drawing day as Special"
+          : "Removed from Special Days"
+      );
+    } catch (err) {
+      setEntryMeta((prev) =>
+        prev && prev.id === current.id
+          ? { ...prev, is_special: !nextSpecial }
+          : prev
+      );
+      setEntryDates((prev) =>
+        prev.map((d) =>
+          d.entry_date === targetDate ? { ...d, is_special: !nextSpecial } : d
+        )
+      );
+      toast.error(err.message || "Could not update Special status.");
+    }
+  }, [flushPendingSave]);
+
   return {
     todayDate,
     midnightPromptDate,
     dismissMidnightPrompt: () => setMidnightPromptDate(null),
     selectedDate,
+    entryMeta,
+    isSpecial: Boolean(entryMeta?.is_special),
     pages,
     entryDates,
     savedAssets,
@@ -425,6 +536,7 @@ export function useDrawings({
     switchDate,
     updatePages,
     flushPendingSave,
+    toggleSpecial,
     savePaintingToCloudinary,
     uploadDeviceBaseImage,
     deleteSavedAsset,

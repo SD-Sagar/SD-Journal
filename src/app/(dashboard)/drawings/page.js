@@ -1,5 +1,6 @@
 import { getCachedServerContext } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/utils/date";
+import { summarizeDrawingEntryForSearch } from "@/modules/journal/utils/search-indexer";
 import { DrawingWorkspace } from "@/modules/drawings/components/drawing-workspace";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,11 @@ export default async function DrawingsPage({ searchParams }) {
     requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
       ? requestedDate
       : getTodayDateString();
+  const requestedPage = Number(resolvedParams?.page);
+  const initialPage =
+    Number.isFinite(requestedPage) && requestedPage >= 1
+      ? Math.floor(requestedPage) - 1
+      : 0;
 
   const { supabase, user } = await getCachedServerContext();
 
@@ -27,7 +33,9 @@ export default async function DrawingsPage({ searchParams }) {
       .maybeSingle(),
     supabase
       .from("drawing_entries")
-      .select("id, entry_date, page_count, element_count, updated_at")
+      .select(
+        "id, entry_date, page_count, element_count, is_special, updated_at, pages"
+      )
       .eq("user_id", user.id)
       .order("entry_date", { ascending: false }),
     supabase
@@ -38,11 +46,16 @@ export default async function DrawingsPage({ searchParams }) {
       .order("created_at", { ascending: false }),
   ]);
 
+  const initialEntryDates = (datesRes.data || []).map(
+    summarizeDrawingEntryForSearch
+  );
+
   return (
     <DrawingWorkspace
       initialDate={initialDate}
+      initialPage={initialPage}
       initialEntry={entryRes.data || null}
-      initialEntryDates={datesRes.data || []}
+      initialEntryDates={initialEntryDates}
       initialAssets={assetsRes.data || []}
     />
   );

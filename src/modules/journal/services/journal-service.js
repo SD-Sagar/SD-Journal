@@ -4,6 +4,7 @@ import {
   buildJournalPreviewText,
   compactTipTapJson,
 } from "@/modules/journal/utils/storage-optimizer";
+import { summarizeJournalEntryForSearch } from "@/modules/journal/utils/search-indexer";
 
 export const EMPTY_JOURNAL_DOC = {
   type: "doc",
@@ -15,11 +16,11 @@ export const journalService = {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("journal_entries")
-      .select("id, entry_date, title, mood, word_count, is_special")
+      .select("id, entry_date, title, mood, word_count, is_special, content_json")
       .order("entry_date", { ascending: false });
 
     if (error) throw new Error(error.message);
-    return data || [];
+    return (data || []).map(summarizeJournalEntryForSearch);
   },
 
   async getEntryByDate(entryDate) {

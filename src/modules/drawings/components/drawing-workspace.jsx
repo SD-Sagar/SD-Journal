@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   ChevronLeft,
@@ -15,7 +16,9 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Search,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from "lucide-react";
@@ -33,6 +36,9 @@ import {
 } from "@/components/ui/select";
 import { ExportRestoreDialog } from "@/components/shared/export-restore-dialog";
 import { DiaryCalendarPopover } from "@/modules/journal/components/diary-calendar-popover";
+import { JournalSearchDialog } from "@/modules/journal/components/journal-search-dialog";
+import { journalService } from "@/modules/journal/services/journal-service";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 import { useDrawings } from "@/modules/drawings/hooks/use-drawings";
 import { drawingsController } from "@/modules/drawings/controllers/drawings-controller";
 import { DrawingCanvas } from "@/modules/drawings/components/drawing-canvas";
@@ -67,10 +73,12 @@ const MOOD_OPTIONS = [
 
 export function DrawingWorkspace({
   initialDate,
+  initialPage = 0,
   initialEntry,
   initialEntryDates,
   initialAssets,
 }) {
+  const router = useRouter();
   const { resolvedTheme } = useTheme();
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -84,6 +92,8 @@ export function DrawingWorkspace({
     midnightPromptDate,
     dismissMidnightPrompt,
     selectedDate,
+    entryMeta,
+    isSpecial,
     pages,
     entryDates,
     savedAssets,
@@ -95,6 +105,7 @@ export function DrawingWorkspace({
     switchDate,
     updatePages,
     flushPendingSave,
+    toggleSpecial,
     savePaintingToCloudinary,
     uploadDeviceBaseImage,
     deleteSavedAsset,
@@ -107,13 +118,18 @@ export function DrawingWorkspace({
     initialAssets,
   });
 
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(initialPage);
   const [restoreVersion, setRestoreVersion] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isExportingImage, setIsExportingImage] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [isRefreshingSearch, setIsRefreshingSearch] = useState(false);
+  const [journalDates, setJournalDates] = useState(
+    () => getCachedValue("journal:dates") ?? []
+  );
 
   const safePages = pages.length > 0 ? pages : [createBlankDrawingPage()];
   const safePageIndex = Math.min(pageIndex, safePages.length - 1);
@@ -125,14 +141,38 @@ export function DrawingWorkspace({
     (currentPage?.elements?.length || 0) > 0 ||
     Boolean(currentPage?.baseImage?.secure_url);
 
-  async function handleSelectDate(nextDate, { targetLastPage = false } = {}) {
+  async function handleSelectDate(
+    nextDate,
+    { targetLastPage = false, targetPageIndex = 0 } = {}
+  ) {
     await switchDate(nextDate);
     if (targetLastPage) {
       const loaded = await drawingsController.loadDate(nextDate).catch(() => null);
       const count = loaded?.pages?.length || 1;
       setPageIndex(Math.max(0, count - 1));
     } else {
-      setPageIndex(0);
+      setPageIndex(Math.max(0, targetPageIndex));
+    }
+  }
+
+  async function handleOpenSearch() {
+    const cachedJournal = getCachedValue("journal:dates");
+    if (Array.isArray(cachedJournal)) {
+      setJournalDates(cachedJournal);
+    }
+    setSearchOpen(true);
+    setIsRefreshingSearch(true);
+    try {
+      const [, latestJournal] = await Promise.all([
+        refreshEntryDates(),
+        journalService.listEntryDates().catch(() => null),
+      ]);
+      if (Array.isArray(latestJournal)) {
+        setJournalDates(latestJournal);
+        setCachedValue("journal:dates", latestJournal);
+      }
+    } finally {
+      setIsRefreshingSearch(false);
     }
   }
 
@@ -404,6 +444,10 @@ export function DrawingWorkspace({
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
+        canToggleSpecial={Boolean(entryMeta?.id || !entryEmpty)}
+        isSpecial={isSpecial}
+        onToggleSpecial={toggleSpecial}
+        onOpenSearch={handleOpenSearch}
         onSelectDate={(d) => handleSelectDate(d)}
       />
 
@@ -571,7 +615,33 @@ export function DrawingWorkspace({
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
+        canToggleSpecial={Boolean(entryMeta?.id || !entryEmpty)}
+        isSpecial={isSpecial}
+        onToggleSpecial={toggleSpecial}
+        onOpenSearch={handleOpenSearch}
         onSelectDate={(d) => handleSelectDate(d)}
+      />
+
+      {/* Unified Journal & Drawing Search Dialog */}
+      <JournalSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        entries={journalDates}
+        drawings={entryDates}
+        isRefreshing={isRefreshingSearch}
+        onSelectItem={(item) => {
+          if (item.kind === "drawing") {
+            handleSelectDate(item.entry_date, {
+              targetPageIndex: item.pageIndex ?? 0,
+            });
+          } else {
+            const blockQuery =
+              typeof item.blockIndex === "number" && item.blockIndex >= 0
+                ? `&block=${item.blockIndex}`
+                : "";
+            router.push(`/journal?date=${item.entry_date}${blockQuery}`);
+          }
+        }}
       />
 
       {/* Load Cloudinary Painting / Device Image Modal */}
@@ -707,6 +777,10 @@ function DateNavigationBar({
   isToday,
   isLoadingDate,
   entryDates,
+  canToggleSpecial,
+  isSpecial,
+  onToggleSpecial,
+  onOpenSearch,
   onSelectDate,
 }) {
   return (
@@ -736,7 +810,7 @@ function DateNavigationBar({
         </Button>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {!isToday && (
           <Button
             variant="secondary"
@@ -746,6 +820,35 @@ function DateNavigationBar({
           >
             <Sparkles className="h-3.5 w-3.5" />
             Today
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onOpenSearch}
+          title="Search drawings, journal entries & special days"
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Search</span>
+        </Button>
+        {canToggleSpecial && (
+          <Button
+            variant={isSpecial ? "default" : "outline"}
+            size="sm"
+            onClick={onToggleSpecial}
+            title={
+              isSpecial
+                ? "Remove drawing day from Special Days"
+                : "Mark drawing day as Special"
+            }
+            className={
+              isSpecial ? "bg-amber-500 text-white hover:bg-amber-600" : ""
+            }
+          >
+            <Star className={`h-3.5 w-3.5 ${isSpecial ? "fill-current" : ""}`} />
+            <span className="hidden sm:inline">
+              {isSpecial ? "Special" : "Mark Special"}
+            </span>
           </Button>
         )}
         <DiaryCalendarPopover

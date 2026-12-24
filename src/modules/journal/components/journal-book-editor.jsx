@@ -121,6 +121,7 @@ function getFineHoverSnapshot() {
 export function JournalBookEditor({
   selectedDate,
   initialPageMode = "first",
+  pageJumpRequest = null,
   entry,
   entryDates = [],
   attachments,
@@ -315,6 +316,37 @@ export function JournalBookEditor({
   }, [initialPageMode, triggerPageTurnAnimation]);
 
   // Measure prose height to compute exact 30-line virtual pages
+  const resolvePageForBlock = useCallback(
+    (blockIndex, totalPageCount, ed = editor) => {
+      const container = editorMeasureRef.current;
+      if (!ed || !container || blockIndex < 0) return 1;
+      let targetPos = null;
+      let currentIdx = 0;
+      ed.state.doc.forEach((_node, offset) => {
+        if (currentIdx === blockIndex) {
+          targetPos = offset;
+        }
+        currentIdx += 1;
+      });
+      if (targetPos === null) return 1;
+      try {
+        const coords = ed.view.coordsAtPos(targetPos + 1);
+        const containerRect = container.getBoundingClientRect();
+        const relTop = Math.max(0, coords.top - containerRect.top);
+        return Math.max(
+          1,
+          Math.min(
+            totalPageCount,
+            Math.floor(relTop / VIRTUAL_PAGE_HEIGHT) + 1
+          )
+        );
+      } catch {
+        return 1;
+      }
+    },
+    [editor]
+  );
+
   const recalculatePages = useCallback(() => {
     if (!editor) return;
     const el = editorMeasureRef.current;
@@ -331,6 +363,17 @@ export function JournalBookEditor({
         syncSectionForPage(computed, editor);
         return;
       }
+      if (
+        typeof initialPageMode === "string" &&
+        initialPageMode.startsWith("block:")
+      ) {
+        const blockIdx = Number(initialPageMode.slice(6));
+        const targetPage = resolvePageForBlock(blockIdx, computed, editor);
+        currentPageRef.current = targetPage;
+        setCurrentPage(targetPage);
+        syncSectionForPage(targetPage, editor);
+        return;
+      }
     }
 
     if (currentPageRef.current > computed) {
@@ -341,7 +384,35 @@ export function JournalBookEditor({
       // Re-anchor active section when window resizes between mobile & PC widths
       syncSectionForPage(currentPageRef.current, editor);
     }
-  }, [editor, initialPageMode, syncSectionForPage]);
+  }, [editor, initialPageMode, resolvePageForBlock, syncSectionForPage]);
+
+  useEffect(() => {
+    if (!pageJumpRequest || !editor) return;
+    const rafId = requestAnimationFrame(() => {
+      const el = editorMeasureRef.current;
+      const computed = el
+        ? Math.max(1, Math.ceil(el.scrollHeight / VIRTUAL_PAGE_HEIGHT))
+        : totalPages;
+      const targetPage = resolvePageForBlock(
+        pageJumpRequest.blockIndex,
+        computed,
+        editor
+      );
+      if (targetPage !== currentPageRef.current) {
+        flipToPage(targetPage);
+      } else {
+        syncSectionForPage(targetPage, editor);
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    pageJumpRequest,
+    editor,
+    totalPages,
+    resolvePageForBlock,
+    flipToPage,
+    syncSectionForPage,
+  ]);
 
   useEffect(() => {
     if (!editor) return;

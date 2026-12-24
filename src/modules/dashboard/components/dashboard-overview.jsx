@@ -1,3 +1,6 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,18 +13,139 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { createClient } from "@/lib/supabase/client";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 import { formatDiaryHeading, formatRelativeTime } from "@/lib/utils/date";
 import { getDomainFromUrl, isSafeExternalUrl } from "@/lib/utils/url";
 import { OverviewJournalSearchButton } from "@/modules/journal/components/overview-journal-search-button";
 
 export function DashboardOverview({
   displayName,
-  notes = [],
-  journalEntries = [],
-  bookmarks = [],
-  stats,
+  notes: initialNotes = [],
+  journalEntries: initialJournalEntries = [],
+  bookmarks: initialBookmarks = [],
+  stats: initialStats,
   schemaMissing = false,
 }) {
+  const [snapshot, setSnapshot] = useState(
+    () =>
+      getCachedValue("dashboard:overview") ?? {
+        notes: initialNotes,
+        journalEntries: initialJournalEntries,
+        bookmarks: initialBookmarks,
+        stats: initialStats,
+      }
+  );
+
+  useEffect(() => {
+    setCachedValue("dashboard:overview", snapshot);
+  }, [snapshot]);
+
+  const refreshOverview = useCallback(async () => {
+    try {
+      const supabase = createClient();
+      const [
+        notesRes,
+        notesCountRes,
+        journalRes,
+        journalCountRes,
+        bookmarksRes,
+        bookmarksCountRes,
+      ] = await Promise.all([
+        supabase
+          .from("sticky_notes")
+          .select("id, title, content, is_pinned, updated_at")
+          .eq("is_archived", false)
+          .is("deleted_at", null)
+          .order("is_pinned", { ascending: false })
+          .order("updated_at", { ascending: false })
+          .limit(4),
+        supabase
+          .from("sticky_notes")
+          .select("id", { count: "exact", head: true })
+          .eq("is_archived", false)
+          .is("deleted_at", null),
+        supabase
+          .from("journal_entries")
+          .select("id, entry_date, title, content_text, word_count")
+          .order("entry_date", { ascending: false })
+          .limit(4),
+        supabase
+          .from("journal_entries")
+          .select("id", { count: "exact", head: true }),
+        supabase
+          .from("bookmarks")
+          .select("id, title, url, created_at")
+          .is("deleted_at", null)
+          .order("created_at", { ascending: false })
+          .limit(4),
+        supabase
+          .from("bookmarks")
+          .select("id", { count: "exact", head: true })
+          .is("deleted_at", null),
+      ]);
+
+      if (notesRes.error || journalRes.error || bookmarksRes.error) return;
+
+      setSnapshot({
+        notes: notesRes.data || [],
+        journalEntries: journalRes.data || [],
+        bookmarks: bookmarksRes.data || [],
+        stats: {
+          notesCount: notesCountRes.count ?? 0,
+          journalCount: journalCountRes.count ?? 0,
+          bookmarksCount: bookmarksCountRes.count ?? 0,
+        },
+      });
+    } catch {
+      // ignore background refresh failures
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      refreshOverview();
+    }, 0);
+
+    function onFocusOrVisible() {
+      if (document.visibilityState !== "hidden") {
+        refreshOverview();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("focus", onFocusOrVisible);
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("sd-journal-dashboard-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "sticky_notes" },
+        () => refreshOverview()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "journal_entries" },
+        () => refreshOverview()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookmarks" },
+        () => refreshOverview()
+      )
+      .subscribe();
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("focus", onFocusOrVisible);
+      supabase.removeChannel(channel);
+    };
+  }, [refreshOverview]);
+
+  const { notes, journalEntries, bookmarks, stats } = snapshot;
+
   return (
     <div className="space-y-7">
       {schemaMissing && (

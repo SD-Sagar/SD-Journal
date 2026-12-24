@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,7 +20,8 @@ import { JournalBookEditor } from "@/modules/journal/components/journal-book-edi
 import { JournalSearchDialog } from "@/modules/journal/components/journal-search-dialog";
 import { useJournal } from "@/modules/journal/hooks/use-journal";
 import { journalController } from "@/modules/journal/controllers/journal-controller";
-import { journalService } from "@/modules/journal/services/journal-service";
+import { drawingsService } from "@/modules/drawings/services/drawings-service";
+import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 import { addDaysToDateString, formatDiaryHeading } from "@/lib/utils/date";
 
 export function JournalWorkspace({
@@ -28,12 +30,14 @@ export function JournalWorkspace({
   initialAttachments,
   initialEntryDates,
 }) {
+  const router = useRouter();
   const {
     todayDate,
     midnightPromptDate,
     dismissMidnightPrompt,
     selectedDate,
     initialPageMode,
+    pageJumpRequest,
     remoteSyncVersion,
     entry,
     attachments,
@@ -45,10 +49,12 @@ export function JournalWorkspace({
     isSyncing,
     saveState,
     isMutatingMedia,
+    isSpecial,
     switchDate,
     saveEntryImmediate,
     scheduleAutosave,
     flushPendingSave,
+    toggleSpecial,
     attachImagesToSentence,
     replaceSentenceImage,
     removeSentenceImage,
@@ -64,24 +70,33 @@ export function JournalWorkspace({
 
   const [backupOpen, setBackupOpen] = useState(false);
   const [restoreVersion, setRestoreVersion] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [isRefreshingSearch, setIsRefreshingSearch] = useState(false);
+  const [drawingDates, setDrawingDates] = useState(
+    () => getCachedValue("drawings:dates") ?? []
+  );
   const isToday = selectedDate === todayDate;
 
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [specialOverride, setSpecialOverride] = useState({});
-  const isSpecial =
-    specialOverride[selectedDate] ?? Boolean(entry?.is_special);
-
-  const handleToggleSpecial = async () => {
-    if (!entry?.id) return;
-    const next = !isSpecial;
-    setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
-    try {
-      await journalService.toggleSpecial(entry.id, next);
-      await onReloadCurrentDate?.();
-    } catch {
-      setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
+  async function handleOpenSearch() {
+    const cachedDrawings = getCachedValue("drawings:dates");
+    if (Array.isArray(cachedDrawings)) {
+      setDrawingDates(cachedDrawings);
     }
-  };
+    setSearchOpen(true);
+    setIsRefreshingSearch(true);
+    try {
+      const [, latestDrawings] = await Promise.all([
+        refreshEntryDates(),
+        drawingsService.listEntryDates().catch(() => null),
+      ]);
+      if (Array.isArray(latestDrawings)) {
+        setDrawingDates(latestDrawings);
+        setCachedValue("drawings:dates", latestDrawings);
+      }
+    } finally {
+      setIsRefreshingSearch(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -120,7 +135,7 @@ export function JournalWorkspace({
         </div>
       </div>
 
-      {/* Graceful 12:00 AM Midnight Rollover Banner (when actively writing across midnight) */}
+      {/* Graceful 12:00 AM Midnight Rollover Banner */}
       {midnightPromptDate && (
         <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm dark:border-sky-400/45 dark:bg-sky-500/10 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2.5">
@@ -162,8 +177,10 @@ export function JournalWorkspace({
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
-        entry={entry}
-        onReloadCurrentDate={reloadCurrentDate}
+        canToggleSpecial={Boolean(entry?.id || (entry?.word_count || 0) > 0)}
+        isSpecial={isSpecial}
+        onToggleSpecial={toggleSpecial}
+        onOpenSearch={handleOpenSearch}
         onSelectDate={(d) => switchDate(d)}
       />
 
@@ -175,6 +192,7 @@ export function JournalWorkspace({
           key={`${selectedDate}-${restoreVersion}-${remoteSyncVersion}`}
           selectedDate={selectedDate}
           initialPageMode={initialPageMode}
+          pageJumpRequest={pageJumpRequest}
           entry={entry}
           entryDates={entryDates}
           attachments={attachments}
@@ -196,16 +214,39 @@ export function JournalWorkspace({
         />
       )}
 
-      {/* Date Switcher Toolbar (Bottom — convenient after reading/writing a full page) */}
+      {/* Date Switcher Toolbar (Bottom) */}
       <DateNavigationBar
         selectedDate={selectedDate}
         todayDate={todayDate}
         isToday={isToday}
         isLoadingDate={isLoadingDate}
         entryDates={entryDates}
-        entry={entry}
-        onReloadCurrentDate={reloadCurrentDate}
+        canToggleSpecial={Boolean(entry?.id || (entry?.word_count || 0) > 0)}
+        isSpecial={isSpecial}
+        onToggleSpecial={toggleSpecial}
+        onOpenSearch={handleOpenSearch}
         onSelectDate={(d) => switchDate(d)}
+      />
+
+      {/* Unified Journal & Drawing Search Dialog */}
+      <JournalSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        entries={entryDates}
+        drawings={drawingDates}
+        isRefreshing={isRefreshingSearch}
+        onSelectItem={(item) => {
+          if (item.kind === "drawing") {
+            router.push(
+              `/drawings?date=${item.entry_date}&page=${item.pageNumber || 1}`
+            );
+          } else {
+            switchDate(item.entry_date, {
+              blockIndex:
+                typeof item.blockIndex === "number" ? item.blockIndex : null,
+            });
+          }
+        }}
       />
 
       {/* Journal Export & Restore */}
@@ -236,27 +277,12 @@ function DateNavigationBar({
   isToday,
   isLoadingDate,
   entryDates,
-  entry,
-  onReloadCurrentDate,
+  canToggleSpecial,
+  isSpecial,
+  onToggleSpecial,
+  onOpenSearch,
   onSelectDate,
 }) {
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [specialOverride, setSpecialOverride] = useState({});
-  const isSpecial =
-    specialOverride[selectedDate] ?? Boolean(entry?.is_special);
-
-  const handleToggleSpecial = async () => {
-    if (!entry?.id) return;
-    const next = !isSpecial;
-    setSpecialOverride((prev) => ({ ...prev, [selectedDate]: next }));
-    try {
-      await journalService.toggleSpecial(entry.id, next);
-      await onReloadCurrentDate?.();
-    } catch {
-      setSpecialOverride((prev) => ({ ...prev, [selectedDate]: !next }));
-    }
-  };
-
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-2.5 py-2 shadow-xs sm:px-3 sm:py-2.5">
       <div className="flex items-center gap-1">
@@ -284,7 +310,7 @@ function DateNavigationBar({
         </Button>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {!isToday && (
           <Button
             variant="secondary"
@@ -299,19 +325,21 @@ function DateNavigationBar({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setSearchOpen(true)}
+          onClick={onOpenSearch}
           title="Search entries & special days"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Search</span>
         </Button>
-        {entry?.id && (
+        {canToggleSpecial && (
           <Button
             variant={isSpecial ? "default" : "outline"}
             size="sm"
-            onClick={handleToggleSpecial}
+            onClick={onToggleSpecial}
             title={isSpecial ? "Remove from Special Days" : "Mark as Special Day"}
-            className={isSpecial ? "bg-amber-500 text-white hover:bg-amber-600" : ""}
+            className={
+              isSpecial ? "bg-amber-500 text-white hover:bg-amber-600" : ""
+            }
           >
             <Star className={`h-3.5 w-3.5 ${isSpecial ? "fill-current" : ""}`} />
             <span className="hidden sm:inline">
@@ -325,12 +353,6 @@ function DateNavigationBar({
           onSelectDate={onSelectDate}
         />
       </div>
-      <JournalSearchDialog
-        open={searchOpen}
-        onOpenChange={setSearchOpen}
-        entries={entryDates}
-        onSelectDate={onSelectDate}
-      />
     </div>
   );
 }

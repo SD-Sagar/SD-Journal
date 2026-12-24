@@ -1,5 +1,6 @@
 import { getCachedServerContext } from "@/lib/supabase/server";
 import { getTodayDateString } from "@/lib/utils/date";
+import { summarizeJournalEntryForSearch } from "@/modules/journal/utils/search-indexer";
 import { JournalWorkspace } from "@/modules/journal/components/journal-workspace";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function JournalPage({ searchParams }) {
       .maybeSingle(),
     supabase
       .from("journal_entries")
-      .select("id, entry_date, title, mood, word_count")
+      .select("id, entry_date, title, mood, word_count, is_special, content_json")
       .eq("user_id", user.id)
       .order("entry_date", { ascending: false }),
   ]);
@@ -43,12 +44,16 @@ export default async function JournalPage({ searchParams }) {
     attachments = attData || [];
   }
 
+  const initialEntryDates = (datesRes.data || []).map(
+    summarizeJournalEntryForSearch
+  );
+
   return (
     <JournalWorkspace
       initialDate={initialDate}
       initialEntry={entryRes.data || null}
       initialAttachments={attachments}
-      initialEntryDates={datesRes.data || []}
+      initialEntryDates={initialEntryDates}
     />
   );
 }

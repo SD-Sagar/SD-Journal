@@ -13,6 +13,8 @@ import {
   compactTipTapJson,
   isJournalPayloadEmpty,
 } from "@/modules/journal/utils/storage-optimizer";
+import { summarizeJournalEntryForSearch } from "@/modules/journal/utils/search-indexer";
+import { journalService } from "@/modules/journal/services/journal-service";
 import { getCachedValue, setCachedValue } from "@/lib/cache/client-cache";
 
 export function useJournal({
@@ -38,6 +40,7 @@ export function useJournal({
   const [saveState, setSaveState] = useState("idle");
   const [isMutatingMedia, setIsMutatingMedia] = useState(false);
   const [initialPageMode, setInitialPageMode] = useState("first");
+  const [pageJumpRequest, setPageJumpRequest] = useState(null);
   const [midnightPromptDate, setMidnightPromptDate] = useState(null);
   const [remoteSyncVersion, setRemoteSyncVersion] = useState(0);
 
@@ -159,13 +162,7 @@ export function useJournal({
       }
       setSaveState("saved");
       setEntryDates((prev) => {
-        const summary = {
-          id: saved.id,
-          entry_date: saved.entry_date,
-          title: saved.title,
-          mood: saved.mood,
-          word_count: saved.word_count,
-        };
+        const summary = summarizeJournalEntryForSearch(saved);
         const exists = prev.some((d) => d.entry_date === saved.entry_date);
         return exists
           ? prev.map((d) => (d.entry_date === saved.entry_date ? summary : d))
@@ -287,17 +284,26 @@ export function useJournal({
   }, []);
 
   const switchDate = useCallback(
-    async (nextDate, { pageMode = "first" } = {}) => {
+    async (nextDate, { pageMode = "first", blockIndex = null } = {}) => {
       if (!nextDate) return;
+      const effectiveMode =
+        typeof blockIndex === "number" ? `block:${blockIndex}` : pageMode;
+
       if (nextDate === activeDateRef.current) {
-        setInitialPageMode(pageMode);
+        setInitialPageMode(effectiveMode);
+        if (typeof blockIndex === "number") {
+          setPageJumpRequest({ blockIndex, token: Date.now() });
+        }
         return;
       }
 
       await flushPendingSave();
 
       const cached = getCachedValue(`journal:date:${nextDate}`);
-      setInitialPageMode(pageMode);
+      setInitialPageMode(effectiveMode);
+      if (typeof blockIndex === "number") {
+        setPageJumpRequest({ blockIndex, token: Date.now() });
+      }
       setSelectedDate(nextDate);
       setMidnightPromptDate(null);
       setSaveState("idle");
@@ -377,9 +383,18 @@ export function useJournal({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const hasExplicitDate = Boolean(params.get("date"));
+    const blockParam = params.get("block");
+    const parsedBlock =
+      blockParam !== null && /^-?\d+$/.test(blockParam)
+        ? Number(blockParam)
+        : null;
     const localToday = getTodayDateString();
 
     const timer = setTimeout(() => {
+      if (parsedBlock !== null) {
+        setInitialPageMode(`block:${parsedBlock}`);
+        setPageJumpRequest({ blockIndex: parsedBlock, token: Date.now() });
+      }
       if (!hasExplicitDate && localToday !== initialDate) {
         switchDate(localToday, { pageMode: "first" });
       } else {
@@ -643,12 +658,69 @@ export function useJournal({
     return { previousWrittenDate: prev, nextWrittenDate: next };
   }, [entryDates, selectedDate]);
 
+  const toggleSpecial = useCallback(async () => {
+    await flushPendingSave();
+    const current = entryRef.current;
+    if (!current?.id) {
+      toast.info("Write on this page first before marking it as Special.");
+      return;
+    }
+
+    const targetDate = current.entry_date;
+    const nextSpecial = !current.is_special;
+
+    setEntry((prev) =>
+      prev && prev.id === current.id ? { ...prev, is_special: nextSpecial } : prev
+    );
+    setEntryDates((prev) =>
+      prev.map((d) =>
+        d.entry_date === targetDate ? { ...d, is_special: nextSpecial } : d
+      )
+    );
+
+    try {
+      const updated = await journalService.toggleSpecial(current.id, nextSpecial);
+      if (activeDateRef.current === targetDate) {
+        setEntry((prev) =>
+          prev && prev.id === updated.id
+            ? { ...prev, is_special: updated.is_special }
+            : prev
+        );
+      }
+      setEntryDates((prev) =>
+        prev.map((d) =>
+          d.entry_date === targetDate
+            ? { ...d, is_special: Boolean(updated.is_special) }
+            : d
+        )
+      );
+      toast.success(
+        updated.is_special
+          ? "Marked as Special Day"
+          : "Removed from Special Days"
+      );
+    } catch (err) {
+      setEntry((prev) =>
+        prev && prev.id === current.id
+          ? { ...prev, is_special: !nextSpecial }
+          : prev
+      );
+      setEntryDates((prev) =>
+        prev.map((d) =>
+          d.entry_date === targetDate ? { ...d, is_special: !nextSpecial } : d
+        )
+      );
+      toast.error(err.message || "Could not update Special status.");
+    }
+  }, [flushPendingSave]);
+
   return {
     todayDate,
     midnightPromptDate,
     dismissMidnightPrompt: () => setMidnightPromptDate(null),
     selectedDate,
     initialPageMode,
+    pageJumpRequest,
     remoteSyncVersion,
     entry,
     attachments,
@@ -660,10 +732,12 @@ export function useJournal({
     isSyncing,
     saveState,
     isMutatingMedia,
+    isSpecial: Boolean(entry?.is_special),
     switchDate,
     saveEntryImmediate,
     scheduleAutosave,
     flushPendingSave,
+    toggleSpecial,
     attachImagesToSentence,
     replaceSentenceImage,
     removeSentenceImage,
